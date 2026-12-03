@@ -1,0 +1,99 @@
+// src/screens/HomeScreen.js
+import React, { useEffect, useState } from "react";
+import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import api from "../services/api";
+
+export default function HomeScreen({ setIsAuthenticated, navigation }) {
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    const loadUser = async () => {
+      const userStr = await AsyncStorage.getItem("@TalentSphere:user");
+      if (userStr) setUser(JSON.parse(userStr));
+    };
+    loadUser();
+  }, []);
+
+  const handleLogout = async () => {
+    await AsyncStorage.removeItem("@TalentSphere:token");
+    await AsyncStorage.removeItem("@TalentSphere:user");
+    setIsAuthenticated(false);
+  };
+
+  const testerAPI = async () => {
+    try {
+      const response = await api.get("/entreprises");
+      Alert.alert(
+        "Succès",
+        `${response.data.length} entreprise(s) trouvée(s) !`,
+      );
+    } catch (error) {
+      Alert.alert("Erreur", "Impossible de contacter l'API");
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Bienvenue !</Text>
+      <Text style={styles.subtitle}>
+        {user?.email} ({user?.role})
+      </Text>
+
+      <TouchableOpacity style={styles.button} onPress={testerAPI}>
+        <Text style={styles.buttonText}>Tester la connexion API</Text>
+      </TouchableOpacity>
+
+      {/* Bouton pour accéder aux entreprises */}
+      <TouchableOpacity
+        style={[styles.button, { marginTop: 10 }]}
+        onPress={() => navigation.navigate("Entreprises")}
+      >
+        <Text style={styles.buttonText}>🏢 Gérer les entreprises</Text>
+      </TouchableOpacity>
+
+      {/* Bouton pour accéder aux modules */}
+      <TouchableOpacity
+        style={[styles.button, { marginTop: 10 }]}
+        onPress={() => navigation.navigate("Modules")}
+      >
+        <Text style={styles.buttonText}>🧩 Gérer les modules</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.button, { backgroundColor: "#d32f2f", marginTop: 10 }]}
+        onPress={handleLogout}
+      >
+        <Text style={styles.buttonText}>Se déconnecter</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 20,
+    backgroundColor: "#f5f5f5",
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: "bold",
+    color: "#1a237e",
+    textAlign: "center",
+  },
+  subtitle: {
+    fontSize: 16,
+    color: "#666",
+    textAlign: "center",
+    marginBottom: 40,
+  },
+  button: {
+    backgroundColor: "#1a237e",
+    padding: 15,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+});
