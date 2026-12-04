@@ -1,9 +1,11 @@
-import React, { createContext, useCallback, useEffect, useState } from "react";
-import { authApi } from "../features/auth/api";
-import { secureStore } from "../services/storage/secureStore";
-import { setAuthToken, registerLogoutHandler } from "../services/http/client";
+import React, { createContext, useCallback, useEffect, useState } from 'react';
+import { authApi } from '../features/auth/api';
+import { secureStore } from '../services/storage/secureStore';
+import { setAuthToken, registerLogoutHandler } from '../services/http/client';
 
 export const AuthContext = createContext(null);
+
+const EMPTY_SCOPE = { portee: 'entreprise', sites: [], entreprises: [] };
 
 const EMPTY = {
   isLoading: true,
@@ -11,7 +13,20 @@ const EMPTY = {
   user: null,
   permissions: {},
   modules: [],
+  scope: EMPTY_SCOPE,
 };
+
+// Transforme la réponse de GET /api/auth/me en état de l'application
+const toProfile = (me) => ({
+  user: me.user,
+  permissions: me.permissions || {},
+  modules: me.modules || [],
+  scope: {
+    portee: me.user?.portee || 'entreprise',
+    sites: me.sites_autorises || [],
+    entreprises: me.entreprises_confiees || [],
+  },
+});
 
 export function AuthProvider({ children }) {
   const [state, setState] = useState(EMPTY);
@@ -19,81 +34,65 @@ export function AuthProvider({ children }) {
   // Déconnexion locale (utilisée aussi par l'intercepteur sur erreur 401)
   const logout = useCallback(async ({ remote = false } = {}) => {
     if (remote) {
-      try {
-        await authApi.logout();
-      } catch (e) {
-        /* on déconnecte quand même */
-      }
+      try { await authApi.logout(); } catch (e) { /* on déconnecte quand même */ }
     }
     setAuthToken(null);
     await secureStore.clear();
     setState({ ...EMPTY, isLoading: false });
   }, []);
 
-  // Charge permissions + modules depuis le backend
-  const loadProfile = useCallback(async () => {
-    const [perms, mods] = await Promise.all([
-      authApi.permissions(),
-      authApi.modules(),
-    ]);
-    return {
-      permissions: perms.permissions || {},
-      modules: mods.modules || [],
-    };
-  }, []);
-
-  // Au démarrage : on regarde s'il y a un token enregistré
+  // Au démarrage : token enregistré ? Alors on recharge le profil COMPLET depuis le serveur
   useEffect(() => {
     registerLogoutHandler(() => logout());
 
     (async () => {
       try {
-        const [token, user] = await Promise.all([
-          secureStore.getToken(),
-          secureStore.getUser(),
-        ]);
-        if (!token || !user) {
+        const [token, cachedUser] = await Promise.all([secureStore.getToken(), secureStore.getUser()]);
+        if (!token) {
           setState({ ...EMPTY, isLoading: false });
           return;
         }
         setAuthToken(token);
         try {
-          const profile = await loadProfile();
-          setState({ isLoading: false, token, user, ...profile });
+          const profile = toProfile(await authApi.me());
+          await secureStore.setUser(profile.user);
+          setState({ isLoading: false, token, ...profile });
         } catch (err) {
           if (err.status === 401) return; // l'intercepteur a déjà déconnecté
-          // Problème réseau : on garde la session, les droits se rechargeront plus tard
-          setState({
-            isLoading: false,
-            token,
-            user,
-            permissions: {},
-            modules: [],
-          });
+          if (err.status === 403) { await logout(); return; } // compte désactivé
+          // Problème réseau : on garde la session avec l'utilisateur en cache
+          if (cachedUser) {
+            setState({ isLoading: false, token, user: cachedUser, permissions: {}, modules: [], scope: EMPTY_SCOPE });
+          } else {
+            await logout();
+          }
         }
       } catch (e) {
         await logout();
       }
     })();
-  }, [logout, loadProfile]);
+  }, [logout]);
 
-  const login = useCallback(
-    async (email, password) => {
-      const { token, user } = await authApi.login(email, password);
-      setAuthToken(token);
-      await secureStore.setToken(token);
-      await secureStore.setUser(user);
-      const profile = await loadProfile();
-      setState({ isLoading: false, token, user, ...profile });
-    },
-    [loadProfile],
-  );
+  const login = useCallback(async (email, password) => {
+    const { token } = await authApi.login(email, password);
+    setAuthToken(token);
+    await secureStore.setToken(token);
+    try {
+      const profile = toProfile(await authApi.me());
+      await secureStore.setUser(profile.user);
+      setState({ isLoading: false, token, ...profile });
+    } catch (err) {
+      await logout(); // pas de profil exploitable : on n'ouvre pas la session
+      throw err;
+    }
+  }, [logout]);
 
-  // À appeler après avoir activé/désactivé un module, par exemple
+  // À appeler après un changement de droits, de modules ou de portée
   const refreshProfile = useCallback(async () => {
-    const profile = await loadProfile();
+    const profile = toProfile(await authApi.me());
+    await secureStore.setUser(profile.user);
     setState((s) => ({ ...s, ...profile }));
-  }, [loadProfile]);
+  }, []);
 
   return (
     <AuthContext.Provider value={{ ...state, login, logout, refreshProfile }}>

@@ -1,41 +1,55 @@
-import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { useAuth } from "../../../hooks/useAuth";
-import { colors } from "../../../theme/colors";
-import { spacing, radius } from "../../../theme/spacing";
+import React from 'react';
+import { ScrollView, Text, TouchableOpacity, StyleSheet, View } from 'react-native';
+import { useAuth } from '../../../hooks/useAuth';
+import { ROLE_LABELS } from '../../../config/roles';
+import { ACCESS, isAllowed } from '../../../config/access';
+import Card from '../../../components/ui/Card';
+import Button from '../../../components/ui/Button';
+import { colors } from '../../../theme/colors';
+import { spacing } from '../../../theme/spacing';
 
-export default function MoreScreen() {
-  const { user, logout } = useAuth();
+// Entrées du menu : n'apparaissent que si la règle d'accès est satisfaite.
+// (Modules est ici de façon temporaire : il passera dans la fiche entreprise à l'étape 4.)
+const MENU = [
+  { label: 'Modules des entreprises', screen: 'Modules', rule: ACCESS.menuModules },
+];
+
+export default function MoreScreen({ navigation }) {
+  const ctx = useAuth();
+  const { user, logout } = ctx;
+  const items = MENU.filter((m) => isAllowed(m.rule, ctx));
+
   return (
-    <View style={s.container}>
-      <Text style={s.label}>Connecté en tant que</Text>
-      <Text style={s.value}>{user?.email}</Text>
-      <Text style={s.label}>Rôle</Text>
-      <Text style={s.value}>{user?.role}</Text>
-      <TouchableOpacity
-        style={s.button}
-        onPress={() => logout({ remote: true })}
-      >
-        <Text style={s.buttonText}>Se déconnecter</Text>
-      </TouchableOpacity>
-    </View>
+    <ScrollView style={s.container}>
+      <Card>
+        <Text style={s.label}>Connecté en tant que</Text>
+        <Text style={s.value}>{user?.email}</Text>
+        <Text style={[s.label, { marginTop: 12 }]}>Rôle</Text>
+        <Text style={s.value}>{ROLE_LABELS[user?.role] || user?.role}</Text>
+      </Card>
+
+      {items.map((m) => (
+        <TouchableOpacity key={m.screen} onPress={() => navigation.navigate(m.screen)}>
+          <Card>
+            <View style={s.row}>
+              <Text style={s.item}>{m.label}</Text>
+              <Text style={s.chevron}>›</Text>
+            </View>
+          </Card>
+        </TouchableOpacity>
+      ))}
+
+      <Button title="Se déconnecter" variant="danger" onPress={() => logout({ remote: true })}
+        style={{ marginTop: spacing.lg }} />
+    </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: spacing.lg,
-    backgroundColor: colors.background,
-  },
-  label: { color: colors.textMuted, marginTop: spacing.md },
-  value: { fontSize: 16, fontWeight: "600", color: colors.text },
-  button: {
-    marginTop: spacing.xl,
-    backgroundColor: colors.danger,
-    padding: 14,
-    borderRadius: radius.md,
-    alignItems: "center",
-  },
-  buttonText: { color: "#fff", fontWeight: "600" },
+  container: { flex: 1, padding: spacing.md, backgroundColor: colors.background },
+  label: { color: colors.textMuted, fontSize: 12 },
+  value: { fontSize: 16, fontWeight: '600', color: colors.text },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  item: { fontSize: 15, color: colors.text },
+  chevron: { fontSize: 22, color: colors.textMuted },
 });

@@ -12,6 +12,7 @@ import {
   TextInput,
   ScrollView,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getEntreprises, createEntreprise } from "../services/entreprises";
 
 export default function EntreprisesScreen({ navigation }) {
@@ -19,17 +20,25 @@ export default function EntreprisesScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  // Champs du formulaire
+  const [token, setToken] = useState(null);
   const [nom, setNom] = useState("");
   const [adresse, setAdresse] = useState("");
   const [telephone, setTelephone] = useState("");
   const [contact, setContact] = useState("");
 
-  const chargerEntreprises = async () => {
+  useEffect(() => {
+    const init = async () => {
+      const t = await AsyncStorage.getItem("@TalentSphere:token");
+      setToken(t);
+      chargerEntreprises(t);
+    };
+    init();
+  }, []);
+
+  const chargerEntreprises = async (t) => {
     setLoading(true);
     try {
-      const data = await getEntreprises();
+      const data = await getEntreprises(t);
       setEntreprises(data);
     } catch (error) {
       Alert.alert("Erreur", "Impossible de charger les entreprises");
@@ -38,28 +47,23 @@ export default function EntreprisesScreen({ navigation }) {
     }
   };
 
-  useEffect(() => {
-    chargerEntreprises();
-  }, []);
-
   const handleCreate = async () => {
-    if (!nom) {
-      Alert.alert("Erreur", "Le nom de l'entreprise est obligatoire");
-      return;
-    }
+    if (!nom) return Alert.alert("Erreur", "Le nom est obligatoire");
     setSaving(true);
     try {
-      await createEntreprise({ nom, adresse, telephone, contact });
+      await createEntreprise({ nom, adresse, telephone, contact }, token);
       Alert.alert("Succès", "Entreprise créée !");
       setModalVisible(false);
       setNom("");
       setAdresse("");
       setTelephone("");
       setContact("");
-      chargerEntreprises(); // Recharger la liste
+      chargerEntreprises(token);
     } catch (error) {
-      const msg = error.response?.data?.error || "Erreur de création";
-      Alert.alert("Erreur", msg);
+      Alert.alert(
+        "Erreur",
+        error.response?.data?.error || "Erreur de création",
+      );
     } finally {
       setSaving(false);
     }
@@ -76,9 +80,6 @@ export default function EntreprisesScreen({ navigation }) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Retour</Text>
-        </TouchableOpacity>
         <Text style={styles.title}>Entreprises</Text>
         <TouchableOpacity
           style={styles.addButton}
@@ -92,7 +93,12 @@ export default function EntreprisesScreen({ navigation }) {
         data={entreprises}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <View style={styles.card}>
+          <TouchableOpacity
+            style={styles.card}
+            onPress={() =>
+              navigation.navigate("EntrepriseDetail", { entrepriseId: item.id })
+            }
+          >
             <Text style={styles.cardTitle}>{item.nom}</Text>
             <Text style={styles.cardSubtitle}>
               {item.adresse || "Adresse non renseignée"}
@@ -100,7 +106,7 @@ export default function EntreprisesScreen({ navigation }) {
             {item.telephone && (
               <Text style={styles.cardInfo}>📞 {item.telephone}</Text>
             )}
-          </View>
+          </TouchableOpacity>
         )}
         ListEmptyComponent={
           <Text style={styles.empty}>
@@ -109,13 +115,11 @@ export default function EntreprisesScreen({ navigation }) {
         }
       />
 
-      {/* Formulaire de création (Modal) */}
-      <Modal visible={modalVisible} animationType="slide" transparent={true}>
+      <Modal visible={modalVisible} animationType="slide" transparent>
         <View style={styles.modalContainer}>
           <View style={styles.modalContent}>
             <ScrollView>
               <Text style={styles.modalTitle}>Nouvelle Entreprise</Text>
-
               <Text style={styles.label}>Nom *</Text>
               <TextInput
                 style={styles.input}
@@ -123,7 +127,6 @@ export default function EntreprisesScreen({ navigation }) {
                 onChangeText={setNom}
                 placeholder="Ex: TalentSphere SARL"
               />
-
               <Text style={styles.label}>Adresse</Text>
               <TextInput
                 style={styles.input}
@@ -131,7 +134,6 @@ export default function EntreprisesScreen({ navigation }) {
                 onChangeText={setAdresse}
                 placeholder="Ex: Ouagadougou"
               />
-
               <Text style={styles.label}>Téléphone</Text>
               <TextInput
                 style={styles.input}
@@ -140,7 +142,6 @@ export default function EntreprisesScreen({ navigation }) {
                 placeholder="Ex: +226 70 00 00 00"
                 keyboardType="phone-pad"
               />
-
               <Text style={styles.label}>Contact (email)</Text>
               <TextInput
                 style={styles.input}
@@ -150,7 +151,6 @@ export default function EntreprisesScreen({ navigation }) {
                 keyboardType="email-address"
                 autoCapitalize="none"
               />
-
               <TouchableOpacity
                 style={[styles.saveButton, saving && { opacity: 0.5 }]}
                 onPress={handleCreate}
@@ -162,7 +162,6 @@ export default function EntreprisesScreen({ navigation }) {
                   <Text style={styles.saveButtonText}>Créer l'entreprise</Text>
                 )}
               </TouchableOpacity>
-
               <TouchableOpacity
                 style={styles.cancelButton}
                 onPress={() => setModalVisible(false)}
@@ -186,7 +185,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 20,
   },
-  backText: { fontSize: 16, color: "#1a237e", fontWeight: "bold" },
   title: { fontSize: 24, fontWeight: "bold", color: "#1a237e" },
   addButton: {
     backgroundColor: "#1a237e",
@@ -202,10 +200,6 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 12,
     marginBottom: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
     elevation: 2,
   },
   cardTitle: { fontSize: 18, fontWeight: "bold", color: "#333" },
