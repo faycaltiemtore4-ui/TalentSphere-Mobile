@@ -2,7 +2,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { modulesApi } from './api';
 
 export const useEntrepriseModules = (id) =>
-  useQuery({ queryKey: ['entreprise-modules', id], queryFn: () => modulesApi.forEntreprise(id) });
+  useQuery({
+    queryKey: ['entreprise-modules', id],
+    queryFn: () => modulesApi.forEntreprise(id),
+    enabled: Boolean(id),
+  });
 
 export const useToggleModule = (id) => {
   const qc = useQueryClient();

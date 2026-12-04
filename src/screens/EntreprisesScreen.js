@@ -1,5 +1,4 @@
-// src/screens/EntreprisesScreen.js
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -12,40 +11,35 @@ import {
   TextInput,
   ScrollView,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getEntreprises, createEntreprise } from "../services/entreprises";
+import { useAuth } from "../hooks/useAuth";
 
 export default function EntreprisesScreen({ navigation }) {
+  const { token } = useAuth();
   const [entreprises, setEntreprises] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [token, setToken] = useState(null);
   const [nom, setNom] = useState("");
   const [adresse, setAdresse] = useState("");
   const [telephone, setTelephone] = useState("");
   const [contact, setContact] = useState("");
 
-  useEffect(() => {
-    const init = async () => {
-      const t = await AsyncStorage.getItem("@TalentSphere:token");
-      setToken(t);
-      chargerEntreprises(t);
-    };
-    init();
-  }, []);
-
-  const chargerEntreprises = async (t) => {
+  const chargerEntreprises = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getEntreprises(t);
+      const data = await getEntreprises(token);
       setEntreprises(data);
-    } catch (error) {
+    } catch {
       Alert.alert("Erreur", "Impossible de charger les entreprises");
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    chargerEntreprises();
+  }, [chargerEntreprises]);
 
   const handleCreate = async () => {
     if (!nom) return Alert.alert("Erreur", "Le nom est obligatoire");
@@ -58,7 +52,7 @@ export default function EntreprisesScreen({ navigation }) {
       setAdresse("");
       setTelephone("");
       setContact("");
-      chargerEntreprises(token);
+      chargerEntreprises();
     } catch (error) {
       Alert.alert(
         "Erreur",
@@ -91,7 +85,7 @@ export default function EntreprisesScreen({ navigation }) {
 
       <FlatList
         data={entreprises}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => String(item.id)}
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.card}

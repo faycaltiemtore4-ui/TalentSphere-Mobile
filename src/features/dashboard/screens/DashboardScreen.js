@@ -1,17 +1,20 @@
 import React from 'react';
-import { ScrollView, Text, StyleSheet } from 'react-native';
+import { ScrollView, Text, StyleSheet, View, TouchableOpacity } from 'react-native';
 import { useAuth } from '../../../hooks/useAuth';
 import { useScope } from '../../../hooks/useScope';
 import { ROLES, ROLE_LABELS } from '../../../config/roles';
+import { ACCESS } from '../../../config/access';
+import { getModuleMeta } from '../../../modules/registry';
+import Can from '../../../components/Can';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
+import Button from '../../../components/ui/Button';
 import SuperAdminDashboard from './SuperAdminDashboard';
 import { colors } from '../../../theme/colors';
 import { spacing } from '../../../theme/spacing';
 
-// Accueil des autres rôles (le vrai tableau de bord arrive à l'étape 10)
-function GenericDashboard() {
-  const { user, modules } = useAuth();
+function GenericDashboard({ onNavigateSpace }) {
+  const { user, modules = [] } = useAuth();
   const { portee, siteIds, entrepriseIds } = useScope();
 
   let perimetre = 'Toute votre entreprise';
@@ -30,17 +33,55 @@ function GenericDashboard() {
         {modules.length > 0 && (
           <>
             <Text style={[s.label, { marginTop: 12, marginBottom: 6 }]}>Modules actifs</Text>
-            {modules.map((m) => <Badge key={m} label={m} tone="success" />)}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {modules.map((m) => {
+                const meta = getModuleMeta(m);
+                return (
+                  <TouchableOpacity key={m} onPress={() => onNavigateSpace?.(`mod_${m}`)}>
+                    <Badge label={meta?.label || m} tone="success" />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </>
         )}
       </Card>
+
+      <View style={{ gap: 10 }}>
+        <Can rule={ACCESS.moduleQrcode}>
+          <Button
+            title="Pointer avec QR Code & GPS"
+            onPress={() => onNavigateSpace?.('mod_qrcode', 'pointer')}
+          />
+        </Can>
+        <Can rule={ACCESS.sectionOrganisation}>
+          <Button
+            title="Organisation (Sites, Employés, Horaires)"
+            variant="secondary"
+            onPress={() => onNavigateSpace?.('organisation')}
+          />
+        </Can>
+        <Can rule={ACCESS.menuRapports}>
+          <Button
+            title="Présences & Exports PDF/CSV"
+            onPress={() => onNavigateSpace?.('presences', 'presences')}
+          />
+        </Can>
+      </View>
     </ScrollView>
   );
 }
 
-export default function DashboardScreen() {
+export default function DashboardScreen({ onNavigateSpace, onInstallTerminal }) {
   const { user } = useAuth();
-  return user.role === ROLES.SUPERADMIN ? <SuperAdminDashboard /> : <GenericDashboard />;
+  return user.role === ROLES.SUPERADMIN ? (
+    <SuperAdminDashboard
+      onNavigateSpace={onNavigateSpace}
+      onInstallTerminal={onInstallTerminal}
+    />
+  ) : (
+    <GenericDashboard onNavigateSpace={onNavigateSpace} />
+  );
 }
 
 const s = StyleSheet.create({

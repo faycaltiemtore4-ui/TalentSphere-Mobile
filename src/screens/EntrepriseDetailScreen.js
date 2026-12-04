@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -11,7 +11,6 @@ import {
   TextInput,
   Modal,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   getEntreprise,
   getSites,
@@ -22,10 +21,11 @@ import {
   updateEntreprise,
   archiveEntreprise,
 } from "../services/entreprises";
+import { useAuth } from "../hooks/useAuth";
 
 export default function EntrepriseDetailScreen({ route, navigation }) {
   const { entrepriseId } = route.params;
-  const [token, setToken] = useState(null);
+  const { token } = useAuth();
   const [entreprise, setEntreprise] = useState(null);
   const [sites, setSites] = useState([]);
   const [modules, setModules] = useState([]);
@@ -40,22 +40,13 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
   const [contactEntreprise, setContactEntreprise] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const init = async () => {
-      const t = await AsyncStorage.getItem("@TalentSphere:token");
-      setToken(t);
-      await chargerDonnees(t);
-    };
-    init();
-  }, []);
-
-  const chargerDonnees = async (t) => {
+  const chargerDonnees = useCallback(async () => {
     setLoading(true);
     try {
       const [ent, sitesData, modulesData] = await Promise.all([
-        getEntreprise(entrepriseId, t),
-        getSites(entrepriseId, t),
-        getModulesEntreprise(entrepriseId, t),
+        getEntreprise(entrepriseId, token),
+        getSites(entrepriseId, token),
+        getModulesEntreprise(entrepriseId, token),
       ]);
       setEntreprise(ent);
       setSites(sitesData);
@@ -64,12 +55,16 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
       setAdresseEntreprise(ent.adresse || "");
       setTelephoneEntreprise(ent.telephone || "");
       setContactEntreprise(ent.contact || "");
-    } catch (error) {
+    } catch {
       Alert.alert("Erreur", "Impossible de charger les données");
     } finally {
       setLoading(false);
     }
-  };
+  }, [entrepriseId, token]);
+
+  useEffect(() => {
+    chargerDonnees();
+  }, [chargerDonnees]);
 
   const toggleModule = async (moduleCode, isActive) => {
     try {
@@ -83,7 +78,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
           m.code === moduleCode ? { ...m, active: !isActive } : m,
         ),
       );
-    } catch (error) {
+    } catch {
       Alert.alert("Erreur", "Impossible de modifier le module");
     }
   };
@@ -105,7 +100,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
       setModalSiteVisible(false);
       setNomSite("");
       setAdresseSite("");
-      await chargerDonnees(token);
+      await chargerDonnees();
     } catch (error) {
       Alert.alert(
         "Erreur",
@@ -131,7 +126,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
       );
       Alert.alert("Succès", "Entreprise mise à jour !");
       setModalEditVisible(false);
-      await chargerDonnees(token);
+      await chargerDonnees();
     } catch (error) {
       Alert.alert(
         "Erreur",
@@ -156,7 +151,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
               await archiveEntreprise(entrepriseId, token);
               Alert.alert("Succès", "Entreprise archivée");
               navigation.goBack();
-            } catch (error) {
+            } catch {
               Alert.alert("Erreur", "Impossible d'archiver");
             }
           },
@@ -175,13 +170,6 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
 
   return (
     <ScrollView style={styles.container}>
-      <TouchableOpacity
-        onPress={() => navigation.goBack()}
-        style={styles.backButton}
-      >
-        <Text style={styles.backText}>← Retour</Text>
-      </TouchableOpacity>
-
       <Text style={styles.title}>{entreprise.nom}</Text>
       {entreprise.adresse && (
         <Text style={styles.subtitle}>{entreprise.adresse}</Text>
@@ -196,29 +184,21 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
         📅 Créée le : {new Date(entreprise.cree_le).toLocaleDateString()}
       </Text>
 
-      {/* Compteurs */}
       <View style={styles.statsRow}>
         <View style={styles.statCard}>
-          <Text style={styles.statNumber}>
-            {entreprise.compteurs?.sites || 0}
-          </Text>
+          <Text style={styles.statNumber}>{entreprise.compteurs?.sites || 0}</Text>
           <Text style={styles.statLabel}>Sites</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={styles.statNumber}>
-            {entreprise.compteurs?.employes || 0}
-          </Text>
+          <Text style={styles.statNumber}>{entreprise.compteurs?.employes || 0}</Text>
           <Text style={styles.statLabel}>Employés</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={styles.statNumber}>
-            {entreprise.compteurs?.pointeuses || 0}
-          </Text>
+          <Text style={styles.statNumber}>{entreprise.compteurs?.pointeuses || 0}</Text>
           <Text style={styles.statLabel}>Pointeuses</Text>
         </View>
       </View>
 
-      {/* Boutons d'action */}
       <View style={styles.actionsRow}>
         <TouchableOpacity
           style={styles.actionButton}
@@ -234,7 +214,6 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
         </TouchableOpacity>
       </View>
 
-      {/* Assistant d'installation */}
       <TouchableOpacity
         style={styles.installButton}
         onPress={() =>
@@ -244,7 +223,6 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
         <Text style={styles.installText}>🔧 Installer une pointeuse</Text>
       </TouchableOpacity>
 
-      {/* Sites */}
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Sites ({sites.length})</Text>
         <TouchableOpacity onPress={() => setModalSiteVisible(true)}>
@@ -264,7 +242,6 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
         ))
       )}
 
-      {/* Modules */}
       <Text style={styles.sectionTitle}>Modules</Text>
       {modules.map((mod) => (
         <View key={mod.code} style={styles.moduleCard}>
@@ -281,7 +258,6 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
         </View>
       ))}
 
-      {/* Modal Ajout Site */}
       <Modal visible={modalSiteVisible} animationType="slide" transparent>
         <View style={styles.modalContainer}>
           <View style={styles.modalContent}>
@@ -319,7 +295,6 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
         </View>
       </Modal>
 
-      {/* Modal Modification Entreprise */}
       <Modal visible={modalEditVisible} animationType="slide" transparent>
         <View style={styles.modalContainer}>
           <View style={styles.modalContent}>
@@ -375,16 +350,10 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f5f5", padding: 20 },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  backButton: { marginBottom: 10 },
-  backText: { fontSize: 16, color: "#1a237e", fontWeight: "bold" },
   title: { fontSize: 26, fontWeight: "bold", color: "#1a237e" },
   subtitle: { fontSize: 14, color: "#666", marginTop: 4 },
   info: { fontSize: 14, color: "#555", marginTop: 4 },
-  statsRow: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    marginVertical: 20,
-  },
+  statsRow: { flexDirection: "row", justifyContent: "space-around", marginVertical: 20 },
   statCard: {
     alignItems: "center",
     backgroundColor: "#fff",
@@ -395,17 +364,8 @@ const styles = StyleSheet.create({
   },
   statNumber: { fontSize: 24, fontWeight: "bold", color: "#1a237e" },
   statLabel: { fontSize: 12, color: "#888" },
-  actionsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 15,
-  },
-  actionButton: {
-    backgroundColor: "#1a237e",
-    padding: 12,
-    borderRadius: 8,
-    flex: 0.48,
-  },
+  actionsRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 15 },
+  actionButton: { backgroundColor: "#1a237e", padding: 12, borderRadius: 8, flex: 0.48 },
   actionText: { color: "#fff", textAlign: "center", fontWeight: "bold" },
   installButton: {
     backgroundColor: "#2e7d32",
@@ -424,12 +384,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 18, fontWeight: "bold", color: "#333" },
   addLink: { fontSize: 14, color: "#1a237e", fontWeight: "bold" },
-  itemCard: {
-    backgroundColor: "#fff",
-    padding: 15,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
+  itemCard: { backgroundColor: "#fff", padding: 15, borderRadius: 8, marginBottom: 8 },
   itemName: { fontSize: 16, fontWeight: "600", color: "#333" },
   itemMuted: { fontSize: 13, color: "#888", marginTop: 2 },
   moduleCard: {
@@ -444,17 +399,8 @@ const styles = StyleSheet.create({
   moduleInfo: { flex: 1, marginRight: 10 },
   moduleName: { fontSize: 16, fontWeight: "600", color: "#333" },
   moduleDesc: { fontSize: 12, color: "#888", marginTop: 2 },
-  empty: {
-    textAlign: "center",
-    color: "#999",
-    marginTop: 10,
-    marginBottom: 20,
-  },
-  modalContainer: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
+  empty: { textAlign: "center", color: "#999", marginTop: 10, marginBottom: 20 },
+  modalContainer: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
   modalContent: {
     backgroundColor: "#fff",
     borderTopLeftRadius: 20,

@@ -1,106 +1,550 @@
-// AppNavigator.js
-import React from "react";
-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { Ionicons } from "@expo/vector-icons";
-import { useAuth } from "../hooks/useAuth";
-import { ACCESS, isAllowed } from "../config/access";
-import { colors } from "../theme/colors";
+import React, { useState, useMemo } from 'react';
+import {
+  SafeAreaView,
+  View,
+  Text,
+  TouchableOpacity,
+  Modal,
+  ScrollView,
+  StyleSheet,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../hooks/useAuth';
+import { ACCESS, isAllowed } from '../config/access';
+import { PERMISSIONS, NIVEAU } from '../config/permissions';
+import { ROLES, ROLE_LABELS } from '../config/roles';
+import { MODULE_REGISTRY } from '../modules/registry';
+import { colors } from '../theme/colors';
 
-import DashboardScreen from "../features/dashboard/screens/DashboardScreen";
-import EntreprisesScreen from "../screens/EntreprisesScreen";
-import EntrepriseDetailScreen from "../screens/EntrepriseDetailScreen";
-import ComingSoon from "../components/feedback/ComingSoon";
-import PlusStack from "./PlusStack";
-import InstallationAssistantScreen from "../screens/InstallationAssistantScreen";
-
-const Tab = createBottomTabNavigator();
-const EntreprisesStack = createNativeStackNavigator();
-
-function EntreprisesStackScreen() {
-  return (
-    <EntreprisesStack.Navigator>
-      <EntreprisesStack.Screen
-        name="EntreprisesList"
-        component={EntreprisesScreen}
-        options={{ headerShown: false }}
-      />
-      <EntreprisesStack.Screen
-        name="EntrepriseDetail"
-        component={EntrepriseDetailScreen}
-        options={{ title: "Fiche entreprise" }}
-      />
-      <EntreprisesStack.Screen
-        name="InstallationAssistant"
-        component={InstallationAssistantScreen}
-        options={{ title: "Assistant d'installation" }}
-      />
-    </EntreprisesStack.Navigator>
-  );
-}
-
-const TABS = [
-  {
-    name: "Dashboard",
-    title: "Accueil",
-    icon: "home",
-    component: DashboardScreen,
-    rule: null,
-  },
-  {
-    name: "Entreprises",
-    title: "Entreprises",
-    icon: "business",
-    component: EntreprisesStackScreen,
-    rule: ACCESS.entreprises,
-  },
-  {
-    name: "Pointeuses",
-    title: "Pointeuses",
-    icon: "hardware-chip",
-    component: ComingSoon,
-    rule: ACCESS.pointeuses,
-  },
-  {
-    name: "Pointages",
-    title: "Pointages",
-    icon: "time",
-    component: ComingSoon,
-    rule: ACCESS.pointages,
-  },
-  {
-    name: "Plus",
-    title: "Plus",
-    icon: "menu",
-    component: PlusStack,
-    rule: null,
-    hideHeader: true,
-  },
-];
+import DashboardScreen from '../features/dashboard/screens/DashboardScreen';
+import EntreprisesScreen from '../screens/EntreprisesScreen';
+import EntrepriseDetailScreen from '../screens/EntrepriseDetailScreen';
+import InstallationAssistantScreen from '../screens/InstallationAssistantScreen';
+import SitesDeptsScreen from '../features/organisation/screens/SitesDeptsScreen';
+import EmployesScreen from '../features/employes/screens/EmployesScreen';
+import PointeusesScreen from '../features/pointeuses/screens/PointeusesScreen';
+import PointagesScreen from '../features/pointages/screens/PointagesScreen';
+import QrCodeModuleScreen from '../features/modules/screens/QrCodeModuleScreen';
+import RfidModuleScreen from '../features/modules/screens/RfidModuleScreen';
+import RapportsScreen from '../features/rapports/screens/RapportsScreen';
+import EquipementsScreen from '../features/admin/screens/EquipementsScreen';
+import UtilisateursScreen from '../features/utilisateurs/screens/UtilisateursScreen';
+import ModulesScreen from '../features/modules/screens/ModulesScreen';
+import NotificationsScreen from '../features/notifications/screens/NotificationsScreen';
+import MoreScreen from '../features/auth/screens/MoreScreen';
 
 export default function AppNavigator() {
   const ctx = useAuth();
-  const visibles = TABS.filter((t) => isAllowed(t.rule, ctx));
+  const { user } = ctx;
+
+  const spaces = useMemo(() => {
+    const modRuleByCode = {
+      biometrie: ACCESS.moduleBiometrie,
+      qrcode: ACCESS.moduleQrcode,
+      rfid: ACCESS.moduleRfid,
+    };
+
+    const moduleSpaces = MODULE_REGISTRY.map((mod) => ({
+      key: `mod_${mod.code}`,
+      group: 'Modules de pointage',
+      title: mod.label,
+      shortTitle: mod.shortLabel,
+      subtitle: mod.description,
+      icon:
+        mod.code === 'qrcode'
+          ? 'qr-code-outline'
+          : mod.code === 'rfid'
+            ? 'card-outline'
+            : 'hardware-chip-outline',
+      rule: modRuleByCode[mod.code],
+      tabs: mod.tabs.map((t) => {
+        if (mod.code === 'biometrie' && t.key === 'enrolements') {
+          return {
+            ...t,
+            rule: { permission: PERMISSIONS.GERER_EMPLOYES, niveau: NIVEAU.LECTURE },
+          };
+        }
+        if (mod.code === 'biometrie' && t.key === 'pointeuses') {
+          return { ...t, rule: ACCESS.pointeuses };
+        }
+        if (mod.code === 'qrcode' && t.key === 'sites_qr') {
+          return {
+            ...t,
+            rule: { roles: [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.RH, ROLES.TECHNICIEN] },
+          };
+        }
+        if (t.key === 'pointages') {
+          return { ...t, rule: ACCESS.pointages };
+        }
+        return { ...t, rule: null };
+      }),
+    }));
+
+    return [
+      {
+        key: 'accueil',
+        group: 'Tableau de bord',
+        title: 'Accueil',
+        shortTitle: 'Accueil',
+        subtitle: 'Vue consolidée et raccourcis',
+        icon: 'home-outline',
+        rule: null,
+        tabs: [],
+      },
+      {
+        key: 'organisation',
+        group: 'Organisation (Cœur RH)',
+        title: 'Organisation',
+        shortTitle: 'Organisation',
+        subtitle: 'Entreprises, sites GPS, départements, employés & horaires',
+        icon: 'business-outline',
+        rule: ACCESS.sectionOrganisation,
+        tabs: [
+          { key: 'entreprises', label: 'Entreprises', icon: 'business-outline', rule: ACCESS.entreprises },
+          { key: 'sites', label: 'Sites & Dépts', icon: 'location-outline', rule: ACCESS.sitesDepts },
+          {
+            key: 'employes',
+            label: 'Employés',
+            icon: 'people-outline',
+            rule: { permission: PERMISSIONS.GERER_EMPLOYES, niveau: NIVEAU.LECTURE },
+          },
+          {
+            key: 'horaires',
+            label: 'Horaires',
+            icon: 'calendar-outline',
+            rule: {
+              anyOf: [
+                { permission: PERMISSIONS.GERER_HORAIRES, niveau: NIVEAU.LECTURE },
+                { permission: PERMISSIONS.GERER_JOURS_FERIES, niveau: NIVEAU.LECTURE },
+              ],
+            },
+          },
+        ],
+      },
+      ...moduleSpaces,
+      {
+        key: 'presences',
+        group: 'Suivi RH',
+        title: 'Présences & Rapports',
+        shortTitle: 'Présences',
+        subtitle: 'Feuille consolidée (toutes méthodes) et exports PDF/CSV',
+        icon: 'bar-chart-outline',
+        rule: ACCESS.sectionPresences,
+        tabs: [
+          { key: 'presences', label: 'Présences jour', icon: 'bar-chart-outline', rule: ACCESS.sectionPresences },
+          { key: 'historique', label: 'Historique', icon: 'time-outline', rule: ACCESS.pointages },
+        ],
+      },
+      {
+        key: 'admin',
+        group: 'Administration',
+        title: 'Administration',
+        shortTitle: 'Admin',
+        subtitle: 'Provisionnement matériel, licences, droits & alertes',
+        icon: 'options-outline',
+        rule: ACCESS.sectionAdmin,
+        tabs: [
+          { key: 'equipements', label: 'Équipements', icon: 'cube-outline', rule: ACCESS.equipements },
+          { key: 'utilisateurs', label: 'Utilisateurs', icon: 'shield-checkmark-outline', rule: ACCESS.menuUtilisateurs },
+          { key: 'modules', label: 'Modules', icon: 'layers-outline', rule: ACCESS.menuModules },
+          { key: 'alertes', label: 'Alertes', icon: 'notifications-outline', rule: null },
+        ],
+      },
+      {
+        key: 'compte',
+        group: 'Compte',
+        title: 'Mon compte',
+        shortTitle: 'Compte',
+        subtitle: 'Profil, sécurité & déconnexion',
+        icon: 'person-circle-outline',
+        rule: null,
+        tabs: [],
+      },
+    ];
+  }, []);
+
+  const visibleSpaces = useMemo(
+    () =>
+      spaces
+        .filter((sp) => isAllowed(sp.rule, ctx))
+        .map((sp) => ({
+          ...sp,
+          visibleTabs: (sp.tabs || []).filter((t) => isAllowed(t.rule, ctx)),
+        })),
+    [spaces, ctx]
+  );
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [activeSpaceKey, setActiveSpaceKey] = useState('accueil');
+  const [tabBySpace, setTabBySpace] = useState({});
+  const [entreprisesStack, setEntreprisesStack] = useState([{ screen: 'EntreprisesList', params: {} }]);
+  const [bioStack, setBioStack] = useState([{ screen: 'PointeusesList', params: {} }]);
+  const [compteNotifications, setCompteNotifications] = useState(false);
+
+  const currentSpace =
+    visibleSpaces.find((sp) => sp.key === activeSpaceKey) || visibleSpaces[0];
+  const currentSpaceKey = currentSpace?.key || 'accueil';
+  const visibleTabs = currentSpace?.visibleTabs || [];
+  const requestedTab = tabBySpace[currentSpaceKey];
+  const currentTabKey =
+    visibleTabs.find((t) => t.key === requestedTab)?.key || visibleTabs[0]?.key || '';
+
+  const showBottomTabs = visibleTabs.length >= 2;
+
+  const navigateSpace = (spaceKey, tabKey) => {
+    setActiveSpaceKey(spaceKey);
+    if (tabKey) {
+      setTabBySpace((prev) => ({ ...prev, [spaceKey]: tabKey }));
+    }
+    if (spaceKey === 'organisation') {
+      setEntreprisesStack([{ screen: 'EntreprisesList', params: {} }]);
+    }
+    if (spaceKey === 'mod_biometrie') {
+      setBioStack([{ screen: 'PointeusesList', params: {} }]);
+    }
+    setCompteNotifications(false);
+    setMenuOpen(false);
+  };
+
+  const openInstallTerminal = () => {
+    setActiveSpaceKey('mod_biometrie');
+    setTabBySpace((prev) => ({ ...prev, mod_biometrie: 'pointeuses' }));
+    setBioStack([
+      { screen: 'PointeusesList', params: {} },
+      { screen: 'InstallationAssistant', params: {} },
+    ]);
+    setMenuOpen(false);
+  };
+
+  const makeNavigation = (setStack) => ({
+    navigate: (screen, params = {}) =>
+      setStack((prev) => [...prev, { screen, params }]),
+    goBack: () =>
+      setStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev)),
+  });
+
+  const entreprisesNav = makeNavigation(setEntreprisesStack);
+  const bioNav = makeNavigation(setBioStack);
+  const currentEntrepriseEntry = entreprisesStack[entreprisesStack.length - 1];
+  const currentBioEntry = bioStack[bioStack.length - 1];
+
+  const getHeader = () => {
+    if (currentSpaceKey === 'organisation' && currentTabKey === 'entreprises') {
+      if (currentEntrepriseEntry.screen === 'EntrepriseDetail') {
+        return { title: 'Fiche entreprise', canBack: true, onBack: entreprisesNav.goBack };
+      }
+      if (currentEntrepriseEntry.screen === 'InstallationAssistant') {
+        return { title: "Assistant d'installation", canBack: true, onBack: entreprisesNav.goBack };
+      }
+    }
+    if (currentSpaceKey === 'mod_biometrie' && currentTabKey === 'pointeuses') {
+      if (currentBioEntry.screen === 'InstallationAssistant') {
+        return { title: "Assistant d'installation", canBack: true, onBack: bioNav.goBack };
+      }
+    }
+    if (currentSpaceKey === 'compte' && compteNotifications) {
+      return {
+        title: 'Notifications & Alertes',
+        canBack: true,
+        onBack: () => setCompteNotifications(false),
+      };
+    }
+    const activeTabObj = visibleTabs.find((t) => t.key === currentTabKey);
+    return {
+      title: activeTabObj?.label || currentSpace?.title || 'Accueil',
+      canBack: false,
+    };
+  };
+
+  const header = getHeader();
+
+  const renderScreen = () => {
+    if (currentSpaceKey === 'accueil') {
+      return (
+        <DashboardScreen
+          onNavigateSpace={navigateSpace}
+          onInstallTerminal={openInstallTerminal}
+        />
+      );
+    }
+
+    if (currentSpaceKey === 'organisation') {
+      if (currentTabKey === 'entreprises') {
+        if (currentEntrepriseEntry.screen === 'EntrepriseDetail') {
+          return (
+            <EntrepriseDetailScreen
+              route={{ params: currentEntrepriseEntry.params }}
+              navigation={entreprisesNav}
+            />
+          );
+        }
+        if (currentEntrepriseEntry.screen === 'InstallationAssistant') {
+          return (
+            <InstallationAssistantScreen
+              route={{ params: currentEntrepriseEntry.params }}
+              navigation={entreprisesNav}
+            />
+          );
+        }
+        return <EntreprisesScreen navigation={entreprisesNav} />;
+      }
+      if (currentTabKey === 'sites') return <SitesDeptsScreen />;
+      if (currentTabKey === 'employes') return <EmployesScreen sectionMode="hr_employes" />;
+      if (currentTabKey === 'horaires') return <EmployesScreen sectionMode="hr_horaires" />;
+    }
+
+    if (currentSpaceKey === 'mod_biometrie') {
+      if (currentTabKey === 'pointeuses') {
+        if (currentBioEntry.screen === 'InstallationAssistant') {
+          return (
+            <InstallationAssistantScreen
+              route={{ params: currentBioEntry.params }}
+              navigation={bioNav}
+            />
+          );
+        }
+        return <PointeusesScreen navigation={bioNav} moduleFilter="biometrie" />;
+      }
+      if (currentTabKey === 'enrolements') return <EmployesScreen sectionMode="biometrie_enroll" />;
+      if (currentTabKey === 'pointages') return <PointagesScreen defaultMethode="biometrie" />;
+    }
+
+    if (currentSpaceKey === 'mod_qrcode') {
+      return (
+        <QrCodeModuleScreen
+          activeTab={currentTabKey || 'pointer'}
+          onNavigateAdmin={() => navigateSpace('admin', 'equipements')}
+        />
+      );
+    }
+
+    if (currentSpaceKey === 'mod_rfid') {
+      return (
+        <RfidModuleScreen
+          activeTab={currentTabKey || 'lecteurs'}
+          navigation={bioNav}
+          onNavigateAdmin={() => navigateSpace('admin', 'equipements')}
+        />
+      );
+    }
+
+    if (currentSpaceKey === 'presences') {
+      if (currentTabKey === 'historique') return <PointagesScreen defaultMethode="" />;
+      return <RapportsScreen />;
+    }
+
+    if (currentSpaceKey === 'admin') {
+      if (currentTabKey === 'equipements') {
+        return <EquipementsScreen onNavigateSpace={navigateSpace} />;
+      }
+      if (currentTabKey === 'utilisateurs') return <UtilisateursScreen />;
+      if (currentTabKey === 'modules') return <ModulesScreen />;
+      if (currentTabKey === 'alertes') return <NotificationsScreen />;
+    }
+
+    if (currentSpaceKey === 'compte') {
+      if (compteNotifications) return <NotificationsScreen />;
+      return <MoreScreen onOpenNotifications={() => setCompteNotifications(true)} />;
+    }
+
+    return null;
+  };
+
+  const groupedSpaces = useMemo(() => {
+    const groups = [];
+    for (const sp of visibleSpaces) {
+      let grp = groups.find((g) => g.title === sp.group);
+      if (!grp) {
+        grp = { title: sp.group, items: [] };
+        groups.push(grp);
+      }
+      grp.items.push(sp);
+    }
+    return groups;
+  }, [visibleSpaces]);
 
   return (
-    <Tab.Navigator
-      key={ctx.user.id}
-      screenOptions={{ tabBarActiveTintColor: colors.primary }}
-    >
-      {visibles.map((t) => (
-        <Tab.Screen
-          key={t.name}
-          name={t.name}
-          component={t.component}
-          options={{
-            title: t.title,
-            headerShown: !t.hideHeader,
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name={t.icon} size={size} color={color} />
-            ),
-          }}
-        />
-      ))}
-    </Tab.Navigator>
+    <SafeAreaView style={s.safe}>
+      <View style={s.header}>
+        <View style={s.headerLeft}>
+          <TouchableOpacity onPress={() => setMenuOpen(true)} style={s.iconBtn}>
+            <Ionicons name="menu" size={24} color={colors.primary} />
+          </TouchableOpacity>
+          {header.canBack && (
+            <TouchableOpacity onPress={header.onBack} style={s.iconBtn}>
+              <Ionicons name="arrow-back" size={22} color={colors.primary} />
+            </TouchableOpacity>
+          )}
+          <Text style={s.headerTitle} numberOfLines={1}>
+            {header.title}
+          </Text>
+        </View>
+        <TouchableOpacity style={s.spacePill} onPress={() => setMenuOpen(true)}>
+          <Text style={s.spacePillText}>{currentSpace?.shortTitle || 'Menu'}</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={s.body}>{renderScreen()}</View>
+
+      {showBottomTabs && (
+        <View style={s.bottomBar}>
+          {visibleTabs.map((t) => {
+            const active = t.key === currentTabKey;
+            return (
+              <TouchableOpacity
+                key={t.key}
+                style={s.tabBtn}
+                onPress={() => {
+                  if (t.key === currentTabKey && currentSpaceKey === 'organisation') {
+                    setEntreprisesStack([{ screen: 'EntreprisesList', params: {} }]);
+                  }
+                  if (t.key === currentTabKey && currentSpaceKey === 'mod_biometrie') {
+                    setBioStack([{ screen: 'PointeusesList', params: {} }]);
+                  }
+                  setTabBySpace((prev) => ({ ...prev, [currentSpaceKey]: t.key }));
+                }}
+              >
+                <Ionicons
+                  name={t.icon}
+                  size={20}
+                  color={active ? colors.primary : colors.textMuted}
+                />
+                <Text style={[s.tabText, active && s.tabTextActive]} numberOfLines={1}>
+                  {t.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
+      <Modal visible={menuOpen} animationType="fade" transparent>
+        <TouchableOpacity
+          style={s.menuBackdrop}
+          activeOpacity={1}
+          onPress={() => setMenuOpen(false)}
+        >
+          <View style={s.menuPanel} onStartShouldSetResponder={() => true}>
+            <View style={s.menuHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.menuTitle}>Navigation TalentSphere</Text>
+                <Text style={s.menuSub}>
+                  {user?.email} • {ROLE_LABELS[user?.role] || user?.role}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setMenuOpen(false)}>
+                <Ionicons name="close" size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 480 }}>
+              {groupedSpaces.map((grp) => (
+                <View key={grp.title}>
+                  <Text style={s.groupTitle}>{grp.title}</Text>
+                  {grp.items.map((sp) => {
+                    const active = sp.key === currentSpaceKey;
+                    return (
+                      <TouchableOpacity
+                        key={sp.key}
+                        style={[s.menuItem, active && s.menuItemActive]}
+                        onPress={() => navigateSpace(sp.key)}
+                      >
+                        <Ionicons
+                          name={sp.icon}
+                          size={20}
+                          color={active ? colors.primary : colors.text}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[s.menuItemTitle, active && { color: colors.primary }]}>
+                            {sp.title}
+                          </Text>
+                          <Text style={s.menuItemSub}>{sp.subtitle}</Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </SafeAreaView>
   );
 }
+
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  header: {
+    height: 54,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+  },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
+  iconBtn: { padding: 6 },
+  headerTitle: { fontSize: 17, fontWeight: '700', color: colors.text, flex: 1 },
+  spacePill: {
+    backgroundColor: '#EEF4FF',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  spacePillText: { fontSize: 11, fontWeight: '700', color: colors.primary },
+  body: { flex: 1 },
+  bottomBar: {
+    height: 60,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+  },
+  tabBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
+  tabText: { fontSize: 11, color: colors.textMuted, marginTop: 2, fontWeight: '500' },
+  tabTextActive: { color: colors.primary, fontWeight: '700' },
+  menuBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-start' },
+  menuPanel: {
+    backgroundColor: '#FFFFFF',
+    borderBottomLeftRadius: 18,
+    borderBottomRightRadius: 18,
+    padding: 16,
+    paddingTop: 36,
+  },
+  menuHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  menuTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+  menuSub: { fontSize: 12, color: colors.textMuted },
+  groupTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#F8FAFC',
+    padding: 10,
+    borderRadius: 10,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  menuItemActive: { backgroundColor: '#EEF4FF', borderColor: colors.primary },
+  menuItemTitle: { fontSize: 14, fontWeight: '600', color: colors.text },
+  menuItemSub: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
+});
