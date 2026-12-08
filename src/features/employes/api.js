@@ -24,6 +24,21 @@ export const employesApi = {
     const { data } = await client.delete(`/api/employes/${id}`);
     return data;
   },
+  reactivate: async (id) => {
+    try {
+      const { data } = await client.post(`/api/employes/${id}/reactivate`);
+      return data;
+    } catch (e) {
+      if (e.status === 404 || e.status === 405) {
+        const { data } = await client.put(`/api/employes/${id}`, {
+          actif: true,
+          archive: false,
+        });
+        return data;
+      }
+      throw e;
+    }
+  },
   assignHoraire: async (employeId, horaireId) => {
     const { data } = await client.post(`/api/employes/${employeId}/horaire`, {
       horaire_id: horaireId,
@@ -36,6 +51,10 @@ export const employesApi = {
   },
   enroll: async (id, payload = {}) => {
     const { data } = await client.post(`/api/employes/${id}/enroll`, payload);
+    return data;
+  },
+  enrollMobile: async (id, payload = {}) => {
+    const { data } = await client.post(`/api/employes/${id}/enroll-mobile`, payload);
     return data;
   },
   getEnrollmentStatus: async (enrollmentId) => {

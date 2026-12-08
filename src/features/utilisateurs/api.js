@@ -13,11 +13,19 @@ export const utilisateursApi = {
     const { data } = await client.put(`/api/admin/utilisateurs/${id}`, payload);
     return data;
   },
+  getSites: async (id) => {
+    const { data } = await client.get(`/api/admin/utilisateurs/${id}/sites`);
+    return Array.isArray(data) ? data : data?.site_ids || data?.sites || [];
+  },
   setSites: async (id, siteIds) => {
     const { data } = await client.put(`/api/admin/utilisateurs/${id}/sites`, {
       site_ids: siteIds,
     });
     return data;
+  },
+  getEntreprises: async (id) => {
+    const { data } = await client.get(`/api/admin/utilisateurs/${id}/entreprises`);
+    return Array.isArray(data) ? data : data?.entreprise_ids || data?.entreprises || [];
   },
   setEntreprises: async (id, entrepriseIds) => {
     const { data } = await client.put(`/api/admin/utilisateurs/${id}/entreprises`, {

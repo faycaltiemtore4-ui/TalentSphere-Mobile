@@ -3,8 +3,11 @@ import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api from "../services/api";
+import { useThemeStyles } from '../theme/useThemeStyles';
 
 export default function HomeScreen({ setIsAuthenticated, navigation }) {
+  styles = useThemeStyles(makeStylesForTheme);
+
   const [user, setUser] = useState(null);
 
   useEffect(() => {
@@ -70,7 +73,7 @@ export default function HomeScreen({ setIsAuthenticated, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStylesForTheme = () => StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: "center",
@@ -97,3 +100,4 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
 });
+let styles = makeStylesForTheme();

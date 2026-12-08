@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authApi } from '../features/auth/api';
 import { secureStore } from '../services/storage/secureStore';
-import { setAuthToken, registerLogoutHandler } from '../services/http/client';
+import client, { setAuthToken, registerLogoutHandler } from '../services/http/client';
 
 export const AuthContext = createContext(null);
 
@@ -33,13 +34,22 @@ export function AuthProvider({ children }) {
 
   // Déconnexion locale (utilisée aussi par l'intercepteur sur erreur 401)
   const logout = useCallback(async ({ remote = false } = {}) => {
+    const userId = state.user?.id;
+    if (userId) {
+      const pushKey = `@TalentSphere:push_token_${userId}`;
+      try {
+        const pushToken = await AsyncStorage.getItem(pushKey);
+        if (pushToken) await client.delete('/api/notifications/register', { data: { token: pushToken } });
+      } catch { /* appareil hors ligne */ }
+      await AsyncStorage.removeItem(pushKey).catch(() => {});
+    }
     if (remote) {
       try { await authApi.logout(); } catch (e) { /* on déconnecte quand même */ }
     }
     setAuthToken(null);
     await secureStore.clear();
     setState({ ...EMPTY, isLoading: false });
-  }, []);
+  }, [state.user?.id]);
 
   // Au démarrage : token enregistré ? Alors on recharge le profil COMPLET depuis le serveur
   useEffect(() => {

@@ -38,9 +38,11 @@ export const ACCESS = {
     ],
   },
   pointages: {
-    permission: 'voir_pointages',
-    niveau: 1,
-    roles: [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.RH, ROLES.TECHNICIEN],
+    anyOf: [
+      { permission: 'voir_pointages', niveau: 1 },
+      { roles: [ROLES.EMPLOYE] },
+    ],
+    roles: [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.RH, ROLES.TECHNICIEN, ROLES.EMPLOYE],
   },
 
   sectionOrganisation: {
@@ -57,6 +59,8 @@ export const ACCESS = {
     anyOf: [
       { permission: 'voir_presences', niveau: 1 },
       { permission: 'voir_pointages', niveau: 1 },
+      { permission: 'gerer_presences', niveau: 1 },
+      { roles: [ROLES.EMPLOYE] },
     ],
   },
   sectionAdmin: {
@@ -85,11 +89,16 @@ export const ACCESS = {
     anyOf: [
       { permission: 'voir_pointeuses', niveau: 1 },
       { permission: 'gerer_pointeuses', niveau: 1 },
+      { permission: 'gerer_employes', niveau: 1 },
       { permission: 'voir_pointages', niveau: 1 },
     ],
   },
 
-  creerEntreprise: { permission: 'creer_entreprise', niveau: 2 },
+  creerEntreprise: {
+    roles: [ROLES.SUPERADMIN, ROLES.TECHNICIEN],
+    permission: 'creer_entreprise',
+    niveau: 2,
+  },
   genererBios: { permission: 'generer_bios', niveau: 2 },
   gererModules: {
     anyOf: [
@@ -124,8 +133,10 @@ export const ACCESS = {
     anyOf: [
       { permission: 'voir_presences', niveau: 1 },
       { permission: 'voir_pointages', niveau: 1 },
+      { permission: 'gerer_presences', niveau: 1 },
+      { roles: [ROLES.EMPLOYE] },
     ],
-    roles: [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.RH, ROLES.TECHNICIEN],
+    roles: [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.RH, ROLES.TECHNICIEN, ROLES.EMPLOYE],
   },
   menuNotifications: null,
 };

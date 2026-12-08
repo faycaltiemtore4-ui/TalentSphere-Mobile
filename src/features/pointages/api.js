@@ -19,6 +19,36 @@ export const pointagesApi = {
       total: data?.total ?? (data?.pointages?.length || 0),
     };
   },
+  listAll: async (params = {}) => {
+    const limit = Math.min(1000, Math.max(100, Number(params.limit) || 500));
+    const maxPages = 10;
+    const all = [];
+    const seenIds = new Set();
+
+    for (let page = 1; page <= maxPages; page += 1) {
+      const res = await pointagesApi.list({
+        ...params,
+        limit,
+        page,
+        offset: (page - 1) * limit,
+      });
+      const chunk = Array.isArray(res?.items) ? res.items : [];
+      let added = 0;
+      for (const item of chunk) {
+        const key = item?.id != null ? String(item.id) : `${item?.employe_id}_${item?.date_heure || item?.horodatage || all.length}`;
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          all.push(item);
+          added += 1;
+        }
+      }
+      const total = Number(res?.total || 0);
+      if (chunk.length < limit || added === 0 || (total > 0 && all.length >= total)) {
+        break;
+      }
+    }
+    return all;
+  },
   pointageMobile: async (payload) => {
     const { data } = await client.post('/api/pointages/mobile', payload);
     return data;
@@ -41,6 +71,13 @@ export const pointagesApi = {
     );
     return data;
   },
+  demanderJustification: async (employeId, date, motif) => {
+    const { data } = await client.post(
+      `/api/presences/${employeId}/${encodeURIComponent(date)}/justifier`,
+      { motif }
+    );
+    return data;
+  },
   stats: async () => {
     const { data } = await client.get('/api/admin/stats');
     return data;
@@ -48,5 +85,12 @@ export const pointagesApi = {
   logs: async () => {
     const { data } = await client.get('/api/admin/logs');
     return Array.isArray(data) ? data : data?.logs || [];
+  },
+  resetEntreprisePointages: async (entrepriseId, payload = {}) => {
+    const { data } = await client.post(
+      `/api/admin/entreprises/${entrepriseId}/reset-pointages`,
+      payload
+    );
+    return data;
   },
 };

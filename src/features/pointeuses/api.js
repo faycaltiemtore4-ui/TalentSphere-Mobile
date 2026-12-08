@@ -20,6 +20,37 @@ export const pointeusesApi = {
     const { data } = await client.post('/api/pointeuses', payload);
     return data;
   },
+  remove: async (id) => {
+    const { data } = await client.delete(`/api/pointeuses/${id}`);
+    return data;
+  },
+  sendCommand: async (id, action, extra = {}) => {
+    const { data } = await client.post(`/api/pointeuses/${id}/commande`, { action, ...extra });
+    return data;
+  },
+  resetBios: async (id) => {
+    const { data } = await client.post(`/api/pointeuses/${id}/reset-bios`);
+    return data;
+  },
+  empreintes: async (id) => {
+    try {
+      const { data } = await client.get(`/api/pointeuses/${id}/empreintes`);
+      return Array.isArray(data) ? data : data?.empreintes || [];
+    } catch (e) {
+      if (e.status === 404 || e.status === 501) return { unavailable: true, items: [] };
+      throw e;
+    }
+  },
+  purgeOrphans: async (id) => {
+    const { data } = await client.post(`/api/pointeuses/${id}/purge-orphans`);
+    return data;
+  },
+  syncEmpreintes: async (id, targetPointeuseId) => {
+    const { data } = await client.post(`/api/pointeuses/${id}/sync-empreintes`, {
+      target_pointeuse_id: targetPointeuseId,
+    });
+    return data;
+  },
   sitesForEntreprise: async (entrepriseId) => {
     const params = entrepriseId ? { entreprise_id: entrepriseId } : {};
     const { data } = await client.get('/api/sites', { params });

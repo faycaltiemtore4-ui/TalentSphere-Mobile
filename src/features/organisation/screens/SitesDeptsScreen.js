@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,31 +9,46 @@ import {
   StyleSheet,
   Alert,
   RefreshControl,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { pointeusesApi } from '../../pointeuses/api';
+import { employesApi } from '../../employes/api';
 import { useEntreprises } from '../../entreprises/hooks';
-import { useAuth } from '../../../hooks/useAuth';
 import { usePermission } from '../../../hooks/usePermission';
+import { useAuth } from '../../../hooks/useAuth';
 import { PERMISSIONS, NIVEAU } from '../../../config/permissions';
+import { ROLES } from '../../../config/roles';
+import { useScope, useResolvedEntId } from '../../../context/ScopeContext';
+import SearchableEnterpriseSelect from '../../../components/ui/SearchableEnterpriseSelect';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import Button from '../../../components/ui/Button';
 import { Loading, EmptyState, ErrorState } from '../../../components/feedback/States';
+import { notify, markLocalEntityMutation } from '../../../utils/notifyBus';
+import { getLocalHoraireScopeMap, enrichHorairesWithLocalScope } from '../../../utils/payrollStore';
 import { colors } from '../../../theme/colors';
 import { spacing, radius } from '../../../theme/spacing';
+import { useThemeStyles } from '../../../theme/useThemeStyles';
 
 export default function SitesDeptsScreen() {
+  s = useThemeStyles(makeSForTheme);
+
   const qc = useQueryClient();
   const { user } = useAuth();
   const canWriteSites = usePermission(PERMISSIONS.GERER_SITES, NIVEAU.ECRITURE);
+  const hasCreateSitesPermission = usePermission(PERMISSIONS.CREER_SITES, NIVEAU.ECRITURE);
+  const canCreateSites =
+    hasCreateSitesPermission && ![ROLES.ADMIN, ROLES.RH, 'gerant'].includes(user?.role);
   const canWriteDepts = usePermission(PERMISSIONS.GERER_DEPARTEMENTS, NIVEAU.ECRITURE);
+  const { selectEntreprise } = useScope();
 
   const entreprises = useEntreprises();
   const entList = entreprises.data || [];
 
-  const [selectedEntId, setSelectedEntId] = useState(null);
+  const selectedEntId = useResolvedEntId(entList, { allowAll: false });
   const [selectedSite, setSelectedSite] = useState(null);
 
   const [siteModalOpen, setSiteModalOpen] = useState(false);
@@ -51,10 +66,8 @@ export default function SitesDeptsScreen() {
   const [deptNom, setDeptNom] = useState('');
 
   useEffect(() => {
-    if (!selectedEntId && (user?.entreprise_id || entList.length > 0)) {
-      setSelectedEntId(user?.entreprise_id || entList[0].id);
-    }
-  }, [entList, selectedEntId, user?.entreprise_id]);
+    setSelectedSite(null);
+  }, [selectedEntId]);
 
   const sitesQuery = useQuery({
     queryKey: ['sites-org', selectedEntId],
@@ -68,51 +81,146 @@ export default function SitesDeptsScreen() {
     enabled: Boolean(selectedSite?.id),
   });
 
+  const empQuery = useQuery({
+    queryKey: ['org-employes', selectedEntId],
+    queryFn: () => employesApi.list({ entreprise_id: selectedEntId }),
+    enabled: Boolean(selectedEntId),
+  });
+
+  const pointeusesQuery = useQuery({
+    queryKey: ['org-pointeuses', selectedEntId],
+    queryFn: () => pointeusesApi.list({ entreprise_id: selectedEntId }),
+    enabled: Boolean(selectedEntId),
+  });
+
+  const horairesQuery = useQuery({
+    queryKey: ['org-horaires', selectedEntId],
+    queryFn: () => employesApi.horaires({ entreprise_id: selectedEntId }),
+    enabled: Boolean(selectedEntId),
+  });
+
+  const [horaireScopeMap, setHoraireScopeMap] = useState({});
+  useEffect(() => {
+    getLocalHoraireScopeMap().then((m) => setHoraireScopeMap(m || {}));
+  }, [horairesQuery.data]);
+
+  const entEmps = empQuery.data || [];
+  const entPointeuses = pointeusesQuery.data || [];
+  const entHoraires = useMemo(
+    () => enrichHorairesWithLocalScope(horairesQuery.data || [], horaireScopeMap),
+    [horairesQuery.data, horaireScopeMap]
+  );
+
   const saveSiteMutation = useMutation({
     mutationFn: ({ id, payload }) =>
       id ? pointeusesApi.updateSite(id, payload) : pointeusesApi.createSite(payload),
     onSuccess: (saved, vars) => {
       qc.invalidateQueries({ queryKey: ['sites-org', selectedEntId] });
       qc.invalidateQueries({ queryKey: ['sites-move'] });
+      qc.invalidateQueries({ queryKey: ['emp-form-sites'] });
+      qc.invalidateQueries({ queryKey: ['horaire-form-sites'] });
+      qc.invalidateQueries({ queryKey: ['scope-sites'] });
+      qc.invalidateQueries({ queryKey: ['eq-sites'] });
       setSiteModalOpen(false);
       setEditingSite(null);
       if (selectedSite && vars.id === selectedSite.id) setSelectedSite(saved);
-      Alert.alert('Succès', vars.id ? 'Site mis à jour' : 'Site créé');
+      markLocalEntityMutation('site', saved?.id || vars.id);
+      notify({
+        nature: 'site',
+        tone: 'success',
+        title: vars.id ? 'Site mis à jour' : 'Site créé avec succès',
+        message: saved?.nom || vars.payload?.nom || '',
+      });
     },
-    onError: (e) => Alert.alert('Erreur', e.message),
+    onError: (e) => {
+      notify({
+        nature: 'site',
+        tone: 'error',
+        title: 'Échec de l’enregistrement du site',
+        message: e.message,
+      });
+      Alert.alert('Erreur', e.message);
+    },
   });
 
   const archiveSiteMutation = useMutation({
     mutationFn: (id) => pointeusesApi.deleteSite(id),
     onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: ['sites-org', selectedEntId] });
+      qc.invalidateQueries({ queryKey: ['emp-form-sites'] });
+      qc.invalidateQueries({ queryKey: ['horaire-form-sites'] });
+      qc.invalidateQueries({ queryKey: ['scope-sites'] });
+      qc.invalidateQueries({ queryKey: ['eq-sites'] });
       if (selectedSite?.id === id) setSelectedSite(null);
-      Alert.alert('Succès', 'Site archivé');
+      markLocalEntityMutation('site', id);
+      notify({
+        nature: 'site',
+        tone: 'warning',
+        title: 'Site archivé',
+        message: `Site #${id} retiré de la liste active`,
+      });
     },
-    onError: (e) => Alert.alert('Erreur', e.message),
+    onError: (e) =>
+      notify({
+        nature: 'site',
+        tone: 'error',
+        title: 'Échec de l’archivage du site',
+        message: e.message,
+      }),
   });
 
   const saveDeptMutation = useMutation({
     mutationFn: ({ id, payload }) =>
       id ? pointeusesApi.updateDepartement(id, payload) : pointeusesApi.createDepartement(payload),
-    onSuccess: (_, vars) => {
+    onSuccess: (saved, vars) => {
       qc.invalidateQueries({ queryKey: ['depts-org', selectedSite?.id] });
       qc.invalidateQueries({ queryKey: ['depts-move'] });
+      qc.invalidateQueries({ queryKey: ['emp-form-depts'] });
+      qc.invalidateQueries({ queryKey: ['horaire-form-depts'] });
+      qc.invalidateQueries({ queryKey: ['scope-depts'] });
+      qc.invalidateQueries({ queryKey: ['eq-depts'] });
+      qc.invalidateQueries({ queryKey: ['horaire-ent-depts'] });
       setDeptModalOpen(false);
       setEditingDept(null);
       setDeptNom('');
-      Alert.alert('Succès', vars.id ? 'Département mis à jour' : 'Département créé');
+      markLocalEntityMutation('departement', saved?.id || vars.id);
+      notify({
+        nature: 'departement',
+        tone: 'success',
+        title: vars.id ? 'Département mis à jour' : 'Département créé',
+        message: saved?.nom || vars.payload?.nom || '',
+      });
     },
-    onError: (e) => Alert.alert('Erreur', e.message),
+    onError: (e) => {
+      notify({
+        nature: 'departement',
+        tone: 'error',
+        title: 'Échec de l’enregistrement du département',
+        message: e.message,
+      });
+      Alert.alert('Erreur', e.message);
+    },
   });
 
   const archiveDeptMutation = useMutation({
     mutationFn: (id) => pointeusesApi.deleteDepartement(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: ['depts-org', selectedSite?.id] });
-      Alert.alert('Succès', 'Département archivé');
+      markLocalEntityMutation('departement', id);
+      notify({
+        nature: 'departement',
+        tone: 'warning',
+        title: 'Département archivé',
+        message: `Département #${id} retiré de la liste active`,
+      });
     },
-    onError: (e) => Alert.alert('Erreur', e.message),
+    onError: (e) =>
+      notify({
+        nature: 'departement',
+        tone: 'error',
+        title: 'Échec de l’archivage du département',
+        message: e.message,
+      }),
   });
 
   const openCreateSite = () => {
@@ -175,33 +283,28 @@ export default function SitesDeptsScreen() {
   return (
     <ScrollView
       style={s.container}
+      contentContainerStyle={{ paddingBottom: 32 }}
+      keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl refreshing={sitesQuery.isRefetching} onRefresh={sitesQuery.refetch} />
       }
     >
-      {entList.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
-          {entList.map((ent) => {
-            const active = selectedEntId === ent.id;
-            return (
-              <TouchableOpacity
-                key={ent.id}
-                style={[s.chip, active && s.chipActive]}
-                onPress={() => {
-                  setSelectedEntId(ent.id);
-                  setSelectedSite(null);
-                }}
-              >
-                <Text style={[s.chipText, active && s.chipTextActive]}>{ent.nom}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+      {entList.length > 0 && (
+        <SearchableEnterpriseSelect
+          entreprises={entList}
+          value={selectedEntId}
+          allowAll={false}
+          onChange={(val) => {
+            selectEntreprise(val);
+            setSelectedSite(null);
+          }}
+          style={{ marginBottom: 10 }}
+        />
       )}
 
       <View style={s.headerRow}>
         <Text style={s.count}>{sites.length} site(s) d&apos;implantation</Text>
-        {canWriteSites && selectedEntId && (
+        {canCreateSites && selectedEntId && (
           <TouchableOpacity style={s.addBtn} onPress={openCreateSite}>
             <Ionicons name="add" size={16} color="#fff" />
             <Text style={s.addBtnText}>Nouveau site</Text>
@@ -215,11 +318,16 @@ export default function SitesDeptsScreen() {
         sites.map((site) => {
           const isSelected = selectedSite?.id === site.id;
           const hasGps = site.latitude != null && site.longitude != null;
+          const siteEmpCount = entEmps.filter((e) => String(e.site_id || '') === String(site.id)).length;
+          const siteTermCount = entPointeuses.filter((p) => String(p.site_id || '') === String(site.id)).length;
+          const siteHoraire = entHoraires.find(
+            (h) => String(h.site_id || '') === String(site.id) && !(h.departement_id || h.dept_id)
+          );
           return (
             <Card key={site.id} style={isSelected ? { borderWidth: 2, borderColor: colors.primary } : null}>
               <TouchableOpacity onPress={() => setSelectedSite(isSelected ? null : site)}>
                 <View style={s.rowBetween}>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
                     <Text style={s.siteTitle}>{site.nom}</Text>
                     <Text style={s.muted}>
                       {[site.adresse, site.ville, site.pays].filter(Boolean).join(', ') ||
@@ -230,6 +338,9 @@ export default function SitesDeptsScreen() {
                         label={hasGps ? `GPS OK (${site.rayon_metres || 100}m)` : 'GPS non configuré'}
                         tone={hasGps ? 'success' : 'warning'}
                       />
+                      <Badge label={`${siteEmpCount} emp.`} tone="neutral" />
+                      <Badge label={`${siteTermCount} borne(s)`} tone="neutral" />
+                      {siteHoraire && <Badge label={siteHoraire.nom} tone="success" />}
                       <Badge
                         label={isSelected ? 'Dépts ouverts' : 'Voir dépts'}
                         tone="neutral"
@@ -237,21 +348,25 @@ export default function SitesDeptsScreen() {
                     </View>
                   </View>
                   {canWriteSites && (
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flexDirection: 'row', gap: 10, flexShrink: 0 }}>
                       <TouchableOpacity onPress={() => openEditSite(site)}>
                         <Ionicons name="create-outline" size={20} color={colors.primary} />
                       </TouchableOpacity>
                       <TouchableOpacity
-                        onPress={() =>
-                          Alert.alert('Archiver', `Archiver le site "${site.nom}" ?`, [
+                        onPress={() => {
+                          const warn =
+                            siteEmpCount > 0 || siteTermCount > 0
+                              ? `\n(${siteEmpCount} employé(s) et ${siteTermCount} borne(s) rattachés)`
+                              : '';
+                          Alert.alert('Archiver', `Archiver le site "${site.nom}" ?${warn}`, [
                             { text: 'Annuler', style: 'cancel' },
                             {
                               text: 'Archiver',
                               style: 'destructive',
                               onPress: () => archiveSiteMutation.mutate(site.id),
                             },
-                          ])
-                        }
+                          ]);
+                        }}
                       >
                         <Ionicons name="trash-outline" size={20} color={colors.danger} />
                       </TouchableOpacity>
@@ -279,27 +394,53 @@ export default function SitesDeptsScreen() {
                   {depts.length === 0 ? (
                     <Text style={s.muted}>Aucun département dans ce site.</Text>
                   ) : (
-                    depts.map((d) => (
-                      <View key={d.id} style={s.deptRow}>
-                        <Text style={s.deptName}>{d.nom}</Text>
-                        {canWriteDepts && (
-                          <View style={{ flexDirection: 'row', gap: 10 }}>
-                            <TouchableOpacity
-                              onPress={() => {
-                                setEditingDept(d);
-                                setDeptNom(d.nom);
-                                setDeptModalOpen(true);
-                              }}
-                            >
-                              <Ionicons name="create-outline" size={18} color={colors.primary} />
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => archiveDeptMutation.mutate(d.id)}>
-                              <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                            </TouchableOpacity>
+                    depts.map((d) => {
+                      const deptEmpCount = entEmps.filter(
+                        (e) => String(e.departement_id || '') === String(d.id)
+                      ).length;
+                      const deptHoraire = entHoraires.find(
+                        (h) => String(h.departement_id ?? h.dept_id ?? '') === String(d.id)
+                      );
+                      return (
+                        <View key={d.id} style={s.deptRow}>
+                          <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+                            <Text style={s.deptName}>{d.nom}</Text>
+                            <Text style={s.deptMeta}>
+                              {deptEmpCount} emp. • {deptHoraire ? `Horaire : ${deptHoraire.nom}` : 'Aucun horaire lié'}
+                            </Text>
                           </View>
-                        )}
-                      </View>
-                    ))
+                          {canWriteDepts && (
+                            <View style={{ flexDirection: 'row', gap: 10, flexShrink: 0 }}>
+                              <TouchableOpacity
+                                onPress={() => {
+                                  setEditingDept(d);
+                                  setDeptNom(d.nom);
+                                  setDeptModalOpen(true);
+                                }}
+                              >
+                                <Ionicons name="create-outline" size={18} color={colors.primary} />
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                onPress={() => {
+                                  const warn =
+                                    deptEmpCount > 0 ? `\n(${deptEmpCount} employé(s) y sont rattachés)` : '';
+                                  Alert.alert('Archiver', `Archiver le département "${d.nom}" ?${warn}`, [
+                                    { text: 'Annuler', style: 'cancel' },
+                                    {
+                                      text: 'Archiver',
+                                      style: 'destructive',
+                                      onPress: () => archiveDeptMutation.mutate(d.id),
+                                    },
+                                  ]);
+                                }}
+                              >
+                                <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                              </TouchableOpacity>
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })
                   )}
                 </View>
               )}
@@ -308,101 +449,123 @@ export default function SitesDeptsScreen() {
         })
       )}
 
-      <Modal visible={siteModalOpen} animationType="slide" transparent>
-        <View style={s.modalBackdrop}>
-          <View style={s.modalSheet}>
-            <ScrollView>
-              <Text style={s.modalTitle}>{editingSite ? 'Modifier le site' : 'Nouveau site'}</Text>
-              <TextInput
-                style={s.input}
-                placeholder="Nom du site *"
-                value={siteNom}
-                onChangeText={setSiteNom}
-              />
-              <TextInput
-                style={s.input}
-                placeholder="Adresse"
-                value={siteAdresse}
-                onChangeText={setSiteAdresse}
-              />
-              <TextInput
-                style={s.input}
-                placeholder="Ville"
-                value={siteVille}
-                onChangeText={setSiteVille}
-              />
-              <TextInput
-                style={s.input}
-                placeholder="Pays"
-                value={sitePays}
-                onChangeText={setSitePays}
-              />
-              <Text style={s.sectionHint}>Géolocalisation (pour QR Code)</Text>
-              <TextInput
-                style={s.input}
-                placeholder="Latitude (ex: 12.3714)"
-                keyboardType="numeric"
-                value={siteLat}
-                onChangeText={setSiteLat}
-              />
-              <TextInput
-                style={s.input}
-                placeholder="Longitude (ex: -1.5197)"
-                keyboardType="numeric"
-                value={siteLng}
-                onChangeText={setSiteLng}
-              />
-              <TextInput
-                style={s.input}
-                placeholder="Rayon autorisé en mètres (défaut 100)"
-                keyboardType="numeric"
-                value={siteRayon}
-                onChangeText={setSiteRayon}
-              />
-              <Button
-                title="Enregistrer"
-                loading={saveSiteMutation.isPending}
-                onPress={handleSaveSite}
-              />
-              <TouchableOpacity style={s.closeBtn} onPress={() => setSiteModalOpen(false)}>
-                <Text style={s.closeBtnText}>Annuler</Text>
-              </TouchableOpacity>
-            </ScrollView>
+      <Modal
+        visible={siteModalOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSiteModalOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={s.modalBackdrop}>
+            <View style={s.modalSheet}>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 16 }}>
+                <Text style={s.modalTitle}>{editingSite ? 'Modifier le site' : 'Nouveau site'}</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="Nom du site *"
+                  value={siteNom}
+                  onChangeText={setSiteNom}
+                />
+                <TextInput
+                  style={s.input}
+                  placeholder="Adresse"
+                  value={siteAdresse}
+                  onChangeText={setSiteAdresse}
+                />
+                <TextInput
+                  style={s.input}
+                  placeholder="Ville"
+                  value={siteVille}
+                  onChangeText={setSiteVille}
+                />
+                <TextInput
+                  style={s.input}
+                  placeholder="Pays"
+                  value={sitePays}
+                  onChangeText={setSitePays}
+                />
+                <Text style={s.sectionHint}>Géolocalisation (pour QR Code)</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="Latitude (ex: 12.3714)"
+                  keyboardType="numeric"
+                  value={siteLat}
+                  onChangeText={setSiteLat}
+                />
+                <TextInput
+                  style={s.input}
+                  placeholder="Longitude (ex: -1.5197)"
+                  keyboardType="numeric"
+                  value={siteLng}
+                  onChangeText={setSiteLng}
+                />
+                <TextInput
+                  style={s.input}
+                  placeholder="Rayon autorisé en mètres (défaut 100)"
+                  keyboardType="numeric"
+                  value={siteRayon}
+                  onChangeText={setSiteRayon}
+                />
+                <Button
+                  title="Enregistrer"
+                  loading={saveSiteMutation.isPending}
+                  onPress={handleSaveSite}
+                />
+                <TouchableOpacity style={s.closeBtn} onPress={() => setSiteModalOpen(false)}>
+                  <Text style={s.closeBtnText}>Annuler</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
-      <Modal visible={deptModalOpen} animationType="slide" transparent>
-        <View style={s.modalBackdrop}>
-          <View style={s.modalSheet}>
-            <Text style={s.modalTitle}>
-              {editingDept ? 'Renommer le département' : 'Nouveau département'}
-            </Text>
-            <TextInput
-              style={s.input}
-              placeholder="Nom du département *"
-              value={deptNom}
-              onChangeText={setDeptNom}
-            />
-            <Button
-              title="Enregistrer"
-              loading={saveDeptMutation.isPending}
-              onPress={handleSaveDept}
-            />
-            <TouchableOpacity style={s.closeBtn} onPress={() => setDeptModalOpen(false)}>
-              <Text style={s.closeBtnText}>Annuler</Text>
-            </TouchableOpacity>
+      <Modal
+        visible={deptModalOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setDeptModalOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={s.modalBackdrop}>
+            <View style={s.modalSheet}>
+              <ScrollView keyboardShouldPersistTaps="handled">
+                <Text style={s.modalTitle}>
+                  {editingDept ? 'Renommer le département' : 'Nouveau département'}
+                </Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="Nom du département *"
+                  value={deptNom}
+                  onChangeText={setDeptNom}
+                />
+                <Button
+                  title="Enregistrer"
+                  loading={saveDeptMutation.isPending}
+                  onPress={handleSaveDept}
+                />
+                <TouchableOpacity style={s.closeBtn} onPress={() => setDeptModalOpen(false)}>
+                  <Text style={s.closeBtnText}>Annuler</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </ScrollView>
   );
 }
 
-const s = StyleSheet.create({
+const makeSForTheme = () => StyleSheet.create({
   container: { flex: 1, padding: spacing.md, backgroundColor: colors.background },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  count: { fontSize: 14, color: colors.textMuted, fontWeight: '600' },
+  headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 },
+  count: { fontSize: 14, color: colors.textMuted, fontWeight: '600', flexShrink: 1 },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -417,7 +580,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     marginRight: 6,
@@ -442,18 +605,20 @@ const s = StyleSheet.create({
     marginBottom: 6,
   },
   deptName: { fontSize: 14, fontWeight: '600', color: colors.text },
+  deptMeta: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
   sectionHint: { fontSize: 13, fontWeight: '700', color: colors.text, marginBottom: 6, marginTop: 4 },
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
   modalSheet: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
+    paddingBottom: Platform.OS === 'android' ? 28 : 20,
     maxHeight: '90%',
   },
   modalTitle: { fontSize: 19, fontWeight: '700', color: '#1a237e', marginBottom: 14, textAlign: 'center' },
   input: {
-    backgroundColor: '#f9f9f9',
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -463,3 +628,4 @@ const s = StyleSheet.create({
   closeBtn: { padding: 14, alignItems: 'center' },
   closeBtnText: { color: colors.danger, fontSize: 15, fontWeight: '700' },
 });
+let s = makeSForTheme();

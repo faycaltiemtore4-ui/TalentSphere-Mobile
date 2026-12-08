@@ -10,15 +10,25 @@ import {
   ActivityIndicator,
   Modal,
   Share,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import api from "../services/api";
 import { getEntreprises, getSites, createSite } from "../services/entreprises";
 import { useAuth } from "../hooks/useAuth";
+import { useScope } from "../context/ScopeContext";
+import SearchableEnterpriseSelect from "../components/ui/SearchableEnterpriseSelect";
+import { notify, markLocalEntityMutation } from "../utils/notifyBus";
+import { colors } from '../theme/colors';
+import { useThemeStyles } from '../theme/useThemeStyles';
 
 export default function InstallationAssistantScreen({ route, navigation }) {
+  styles = useThemeStyles(makeStylesForTheme);
+
   const { entrepriseId: initialEntrepriseId } = route.params || {};
   const { token } = useAuth();
+  const { selectedEntId, selectEntreprise } = useScope();
 
   const [step, setStep] = useState(1);
   const [entreprises, setEntreprises] = useState([]);
@@ -60,6 +70,8 @@ export default function InstallationAssistantScreen({ route, navigation }) {
   }, [initialEntrepriseId, token]);
 
   const handleSelectEntreprise = async (id) => {
+    if (!id) return;
+    selectEntreprise(String(id));
     setSelectedEntreprise(id);
     setSelectedSite(null);
     setSelectedDepartement(null);
@@ -80,7 +92,7 @@ export default function InstallationAssistantScreen({ route, navigation }) {
       return Alert.alert("Erreur", "Le nom du site est requis");
     setSaving(true);
     try {
-      await createSite(
+      const created = await createSite(
         {
           entreprise_id: selectedEntreprise,
           nom: nomSite,
@@ -88,6 +100,14 @@ export default function InstallationAssistantScreen({ route, navigation }) {
         },
         token,
       );
+      const createdName = nomSite.trim();
+      markLocalEntityMutation("site", created?.id);
+      notify({
+        nature: "site",
+        tone: "success",
+        title: "Site créé avec succès",
+        message: createdName,
+      });
       const sitesData = await getSites(selectedEntreprise, token);
       setSites(sitesData);
       setModalSiteVisible(false);
@@ -95,6 +115,12 @@ export default function InstallationAssistantScreen({ route, navigation }) {
       setAdresseSite("");
     } catch {
       Alert.alert("Erreur", "Impossible de créer le site");
+      notify({
+        nature: "site",
+        tone: "error",
+        title: "Échec création site",
+        message: "Impossible de créer le site",
+      });
     } finally {
       setSaving(false);
     }
@@ -122,11 +148,19 @@ export default function InstallationAssistantScreen({ route, navigation }) {
       return Alert.alert("Erreur", "Le nom du département est requis");
     setSaving(true);
     try {
-      await api.post(
+      const createdRes = await api.post(
         "/departements",
         { site_id: selectedSite, nom: nomDept },
         { headers: { Authorization: `Bearer ${token}` } },
       );
+      const createdName = nomDept.trim();
+      markLocalEntityMutation("departement", createdRes?.data?.id);
+      notify({
+        nature: "departement",
+        tone: "success",
+        title: "Département créé avec succès",
+        message: createdName,
+      });
       const response = await api.get(`/departements?site_id=${selectedSite}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -135,27 +169,48 @@ export default function InstallationAssistantScreen({ route, navigation }) {
       setNomDept("");
     } catch {
       Alert.alert("Erreur", "Impossible de créer le département");
+      notify({
+        nature: "departement",
+        tone: "error",
+        title: "Échec création département",
+        message: "Impossible de créer le département",
+      });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleGenerateCode = async (deptId) => {
+  const handleGenerateCode = async (deptId = null) => {
     setSelectedDepartement(deptId);
     setLoading(true);
     try {
       const response = await api.post(
         "/pointeuses",
-        { departement_id: deptId, nom: "Pointeuse" },
+        {
+          site_id: selectedSite,
+          ...(deptId ? { departement_id: deptId } : {}),
+          nom: "Pointeuse",
+        },
         { headers: { Authorization: `Bearer ${token}` } },
       );
       setGeneratedCode(response.data);
+      markLocalEntityMutation("equipement", response.data?.id);
+      notify({
+        nature: "equipement",
+        tone: "success",
+        title: "Pointeuse générée",
+        message: response.data?.serial ? `BIOS ${response.data.serial}` : "Code généré",
+      });
       setStep(4);
     } catch (error) {
-      Alert.alert(
-        "Erreur",
-        error.response?.data?.error || "Impossible de générer le code",
-      );
+      const msg = error.response?.data?.error || "Impossible de générer le code";
+      Alert.alert("Erreur", msg);
+      notify({
+        nature: "equipement",
+        tone: "error",
+        title: "Échec génération pointeuse",
+        message: msg,
+      });
     } finally {
       setLoading(false);
     }
@@ -165,7 +220,12 @@ export default function InstallationAssistantScreen({ route, navigation }) {
     if (!generatedCode?.serial) return;
     try {
       await Clipboard.setStringAsync(generatedCode.serial);
-      Alert.alert("Copié !", "Le code BIOS a été copié dans le presse-papiers.");
+      notify({
+        nature: "equipement",
+        tone: "info",
+        title: "Code BIOS copié",
+        message: generatedCode.serial,
+      });
     } catch {
       await Share.share({ message: generatedCode.serial });
     }
@@ -180,7 +240,11 @@ export default function InstallationAssistantScreen({ route, navigation }) {
   }
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: 36 }}
+      keyboardShouldPersistTaps="handled"
+    >
       <View style={styles.breadcrumb}>
         {[1, 2, 3, 4].map((s) => (
           <View
@@ -196,13 +260,25 @@ export default function InstallationAssistantScreen({ route, navigation }) {
 
       {step === 1 && (
         <View>
-          <Text style={styles.title}>1. Choisir l'entreprise</Text>
+          <Text style={styles.title}>1. Choisir l&apos;entreprise</Text>
+          {entreprises.length > 0 && (
+            <SearchableEnterpriseSelect
+              entreprises={entreprises}
+              value={selectedEntreprise || selectedEntId}
+              allowAll={false}
+              placeholder="Rechercher une entreprise par nom..."
+              onChange={(val) => {
+                if (val) handleSelectEntreprise(val);
+              }}
+              style={{ marginBottom: 12 }}
+            />
+          )}
           {entreprises.map((ent) => (
             <TouchableOpacity
               key={ent.id}
               style={[
                 styles.card,
-                selectedEntreprise === ent.id && styles.cardSelected,
+                String(selectedEntreprise || selectedEntId) === String(ent.id) && styles.cardSelected,
               ]}
               onPress={() => handleSelectEntreprise(ent.id)}
             >
@@ -250,7 +326,16 @@ export default function InstallationAssistantScreen({ route, navigation }) {
           <TouchableOpacity onPress={() => setStep(2)} style={styles.backButton}>
             <Text style={styles.backText}>← Retour</Text>
           </TouchableOpacity>
-          <Text style={styles.title}>3. Choisir le département</Text>
+          <Text style={styles.title}>3. Département (facultatif)</Text>
+          <Text style={styles.hintSub}>
+            Une pointeuse est rattachée au site. Vous pouvez générer le code BIOS directement pour le site entier ou choisir un département.
+          </Text>
+          <TouchableOpacity
+            style={[styles.copyButton, { marginBottom: 12 }]}
+            onPress={() => handleGenerateCode(null)}
+          >
+            <Text style={styles.copyButtonText}>⚡ Générer pour le site (sans département)</Text>
+          </TouchableOpacity>
           {departements.map((dept) => (
             <TouchableOpacity
               key={dept.id}
@@ -302,81 +387,113 @@ export default function InstallationAssistantScreen({ route, navigation }) {
         </View>
       )}
 
-      <Modal visible={modalSiteVisible} animationType="slide" transparent>
-        <View style={styles.modalContainer}>
+      <Modal
+        visible={modalSiteVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setModalSiteVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalContainer}
+        >
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Nouveau Site</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Nom du site *"
-              value={nomSite}
-              onChangeText={setNomSite}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Adresse"
-              value={adresseSite}
-              onChangeText={setAdresseSite}
-            />
-            <TouchableOpacity
-              style={styles.saveButton}
-              onPress={handleCreateSite}
-              disabled={saving}
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 12 }}
             >
-              {saving ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.saveButtonText}>Créer</Text>
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.cancelButton}
-              onPress={() => setModalSiteVisible(false)}
-            >
-              <Text style={styles.cancelButtonText}>Annuler</Text>
-            </TouchableOpacity>
+              <Text style={styles.modalTitle}>Nouveau Site</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Nom du site *"
+                value={nomSite}
+                onChangeText={setNomSite}
+              />
+              <TextInput
+                style={styles.input}
+                placeholder="Adresse"
+                value={adresseSite}
+                onChangeText={setAdresseSite}
+              />
+              <TouchableOpacity
+                style={styles.saveButton}
+                onPress={handleCreateSite}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.saveButtonText}>Créer</Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => setModalSiteVisible(false)}
+              >
+                <Text style={styles.cancelButtonText}>Annuler</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
-      <Modal visible={modalDeptVisible} animationType="slide" transparent>
-        <View style={styles.modalContainer}>
+      <Modal
+        visible={modalDeptVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setModalDeptVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalContainer}
+        >
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Nouveau Département</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Nom du département *"
-              value={nomDept}
-              onChangeText={setNomDept}
-            />
-            <TouchableOpacity
-              style={styles.saveButton}
-              onPress={handleCreateDept}
-              disabled={saving}
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 12 }}
             >
-              {saving ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.saveButtonText}>Créer</Text>
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.cancelButton}
-              onPress={() => setModalDeptVisible(false)}
-            >
-              <Text style={styles.cancelButtonText}>Annuler</Text>
-            </TouchableOpacity>
+              <Text style={styles.modalTitle}>Nouveau Département</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Nom du département *"
+                value={nomDept}
+                onChangeText={setNomDept}
+              />
+              <TouchableOpacity
+                style={styles.saveButton}
+                onPress={handleCreateDept}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.saveButtonText}>Créer</Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => setModalDeptVisible(false)}
+              >
+                <Text style={styles.cancelButtonText}>Annuler</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStylesForTheme = () => StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f5f5", padding: 20 },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  breadcrumb: { flexDirection: "row", justifyContent: "space-around", marginBottom: 20 },
+  breadcrumb: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-around",
+    gap: 8,
+    marginBottom: 20,
+  },
   stepCircle: {
     width: 40,
     height: 40,
@@ -386,11 +503,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   stepCircleActive: { backgroundColor: "#1a237e" },
-  stepText: { color: "#888", fontWeight: "bold" },
+  stepText: { color: colors.textMuted, fontWeight: "bold" },
   stepTextActive: { color: "#fff" },
-  title: { fontSize: 22, fontWeight: "bold", color: "#1a237e", marginBottom: 15 },
+  title: { fontSize: 22, fontWeight: "bold", color: "#1a237e", marginBottom: 12 },
+  hintSub: { fontSize: 13, color: "#666", marginBottom: 12 },
   card: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.card,
     padding: 15,
     borderRadius: 8,
     marginBottom: 8,
@@ -398,8 +516,8 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   cardSelected: { borderColor: "#1a237e" },
-  cardTitle: { fontSize: 16, fontWeight: "600", color: "#333" },
-  cardSubtitle: { fontSize: 13, color: "#888", marginTop: 4 },
+  cardTitle: { fontSize: 16, fontWeight: "600", color: colors.text },
+  cardSubtitle: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
   backButton: { marginBottom: 10 },
   backText: { fontSize: 16, color: "#1a237e", fontWeight: "bold" },
   addButton: {
@@ -409,16 +527,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 10,
   },
-  addButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
-  codeContainer: { backgroundColor: "#fff", padding: 20, borderRadius: 12 },
+  addButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold", textAlign: "center" },
+  codeContainer: { backgroundColor: colors.card, padding: 20, borderRadius: 12 },
   codeLabel: { fontSize: 14, color: "#666", marginBottom: 10 },
   codeValue: {
-    fontSize: 32,
+    fontSize: 26,
     fontWeight: "bold",
     color: "#1a237e",
     textAlign: "center",
     marginVertical: 15,
-    letterSpacing: 2,
+    letterSpacing: 1,
   },
   copyButton: {
     backgroundColor: "#1a237e",
@@ -426,10 +544,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
   },
-  copyButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  copyButtonText: { color: "#fff", fontSize: 15, fontWeight: "bold", textAlign: "center" },
   instructions: { marginTop: 20, backgroundColor: "#f5f5f5", padding: 15, borderRadius: 8 },
-  instructionsTitle: { fontSize: 16, fontWeight: "bold", color: "#333", marginBottom: 10 },
-  instructionsText: { fontSize: 14, color: "#555", lineHeight: 22 },
+  instructionsTitle: { fontSize: 16, fontWeight: "bold", color: colors.text, marginBottom: 10 },
+  instructionsText: { fontSize: 14, color: colors.textMuted, lineHeight: 22 },
   doneButton: {
     backgroundColor: "#2e7d32",
     padding: 15,
@@ -437,13 +555,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 20,
   },
-  doneButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  doneButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold", textAlign: "center" },
   modalContainer: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
   modalContent: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.card,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
+    paddingBottom: Platform.OS === "android" ? 28 : 20,
+    maxHeight: "90%",
   },
   modalTitle: {
     fontSize: 22,
@@ -453,7 +573,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   input: {
-    backgroundColor: "#f9f9f9",
+    backgroundColor: colors.surfaceMuted,
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
@@ -471,3 +591,4 @@ const styles = StyleSheet.create({
   cancelButton: { padding: 15, alignItems: "center" },
   cancelButtonText: { color: "#d32f2f", fontSize: 16, fontWeight: "bold" },
 });
+let styles = makeStylesForTheme();

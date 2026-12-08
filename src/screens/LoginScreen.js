@@ -4,115 +4,146 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  Alert,
   ActivityIndicator,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import api from "../services/api";
+import { Ionicons } from "@expo/vector-icons";
+import { useAuth } from "../../../hooks/useAuth";
+import { colors } from "../../../theme/colors";
+import { spacing, radius } from "../../../theme/spacing";
+import { useThemeStyles } from '../theme/useThemeStyles';
 
-export default function LoginScreen({ setIsAuthenticated }) {
+export default function LoginScreen() {
+  s = useThemeStyles(makeSForTheme);
+
+  const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleLogin = async () => {
-    if (!email || !password) {
-      Alert.alert("Erreur", "Veuillez remplir tous les champs");
-      return;
+  const submit = async () => {
+    if (!email.trim() || !password.trim()) {
+      return setError("Email et mot de passe requis.");
     }
-
     setLoading(true);
+    setError("");
     try {
-      const response = await api.post("/auth/login", { email, password });
-
-      // On sauvegarde le token
-      await AsyncStorage.setItem("@TalentSphere:token", response.data.token);
-      await AsyncStorage.setItem(
-        "@TalentSphere:user",
-        JSON.stringify(response.data.user),
-      );
-
-      // ON DIT À APP.JS QU'ON EST CONNECTÉ (il va basculer sur l'écran Home)
-      setIsAuthenticated(true);
-    } catch (error) {
-      const msg =
-        error.response?.data?.error || "Erreur de connexion au serveur";
-      Alert.alert("Échec de connexion", msg);
+      await login(email.trim().toLowerCase(), password.trim());
+    } catch (e) {
+      setError(e.message);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>TalentSphere</Text>
-      <Text style={styles.subtitle}>Gestion des pointages</Text>
-
+    <KeyboardAvoidingView
+      style={s.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <Text style={s.title}>TalentSphere</Text>
+      <Text style={s.sub}>Connexion</Text>
       <TextInput
-        style={styles.input}
+        style={s.input}
         placeholder="Email"
-        keyboardType="email-address"
         autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        autoComplete="email"
+        keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
       />
-
-      <TextInput
-        style={styles.input}
-        placeholder="Mot de passe"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
-
-      <TouchableOpacity
-        style={styles.button}
-        onPress={handleLogin}
-        disabled={loading}
-      >
+      <View style={s.passwordRow}>
+        <TextInput
+          style={s.passwordInput}
+          placeholder="Mot de passe"
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          value={password}
+          onChangeText={setPassword}
+        />
+        <TouchableOpacity
+          style={s.eyeBtn}
+          onPress={() => setShowPassword((v) => !v)}
+        >
+          <Ionicons
+            name={showPassword ? "eye-off-outline" : "eye-outline"}
+            size={20}
+            color={colors.textMuted}
+          />
+        </TouchableOpacity>
+      </View>
+      {!!error && <Text style={s.error}>{error}</Text>}
+      <TouchableOpacity style={s.button} onPress={submit} disabled={loading}>
         {loading ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.buttonText}>Se connecter</Text>
+          <Text style={s.buttonText}>Se connecter</Text>
         )}
       </TouchableOpacity>
-    </View>
+      {loading && <Text style={s.hint}>Connexion au serveur en cours...</Text>}
+    </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
+const makeSForTheme = () => StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: "center",
-    padding: 20,
-    backgroundColor: "#f5f5f5",
+    padding: spacing.lg,
+    backgroundColor: colors.background,
   },
   title: {
-    fontSize: 32,
-    fontWeight: "bold",
-    color: "#1a237e",
+    fontSize: 28,
+    fontWeight: "700",
+    color: colors.primary,
     textAlign: "center",
   },
-  subtitle: {
-    fontSize: 16,
-    color: "#666",
+  sub: {
     textAlign: "center",
-    marginBottom: 40,
+    color: colors.textMuted,
+    marginBottom: spacing.lg,
   },
   input: {
-    backgroundColor: "#fff",
-    padding: 15,
-    borderRadius: 8,
-    marginBottom: 15,
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "#ddd",
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: 12,
+    marginBottom: spacing.md,
+  },
+  passwordRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    marginBottom: spacing.md,
+  },
+  passwordInput: {
+    flex: 1,
+    padding: 12,
+  },
+  eyeBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   button: {
-    backgroundColor: "#1a237e",
-    padding: 15,
-    borderRadius: 8,
+    backgroundColor: colors.primary,
+    padding: 14,
+    borderRadius: radius.md,
     alignItems: "center",
   },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  buttonText: { color: "#fff", fontWeight: "600" },
+  error: { color: colors.danger, marginBottom: spacing.md },
+  hint: { textAlign: "center", color: colors.textMuted, marginTop: spacing.md },
 });
+let s = makeSForTheme();

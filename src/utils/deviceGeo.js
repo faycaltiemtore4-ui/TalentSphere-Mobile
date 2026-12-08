@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const DEVICE_ID_KEY = 'talentsphere_device_uid';
 let memoryDeviceId = null;
@@ -42,6 +43,10 @@ export function buildSiteQrPayload(site) {
   return `TSQR|${site.entreprise_id || ''}|${site.id}`;
 }
 
+export function buildEmployeeEnrollQrPayload(emp, entrepriseId) {
+  return `TSEMP|${entrepriseId || emp.entreprise_id || ''}|${emp.id}|${emp.matricule || 'EMP'}`;
+}
+
 export function parseSiteQrPayload(raw) {
   const txt = String(raw || '').trim();
   if (txt.startsWith('TSQR|')) {
@@ -50,3 +55,96 @@ export function parseSiteQrPayload(raw) {
   }
   return { site_id: txt || null };
 }
+
+export function parseQrPayload(raw) {
+  const txt = String(raw || '').trim();
+  if (txt.startsWith('TSEMP|')) {
+    const [, entreprise_id, employe_id, matricule] = txt.split('|');
+    return {
+      kind: 'enroll',
+      entreprise_id: entreprise_id || null,
+      employe_id: employe_id || null,
+      matricule: matricule || null,
+      raw: txt,
+    };
+  }
+  if (txt.startsWith('TSQR|')) {
+    const [, entreprise_id, site_id] = txt.split('|');
+    return {
+      kind: 'clock',
+      entreprise_id: entreprise_id || null,
+      site_id: site_id || null,
+      raw: txt,
+    };
+  }
+  return { kind: 'clock', entreprise_id: null, site_id: txt || null, raw: txt };
+}
+
+const ENROLLED_EMP_KEY = 'talentsphere_enrolled_emp';
+
+export async function getEnrolledMobileInfo() {
+  try {
+    const raw = await SecureStore.getItemAsync(ENROLLED_EMP_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveEnrolledMobileInfo(info) {
+  try {
+    if (!info) {
+      await SecureStore.deleteItemAsync(ENROLLED_EMP_KEY);
+      return;
+    }
+    await SecureStore.setItemAsync(ENROLLED_EMP_KEY, JSON.stringify(info));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const QR_OFFLINE_QUEUE_KEY = 'talentsphere_qr_offline_queue';
+
+export async function getOfflineClockQueue() {
+  try {
+    const raw = await AsyncStorage.getItem(QR_OFFLINE_QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function enqueueOfflineClock(entry) {
+  try {
+    const current = await getOfflineClockQueue();
+    const id =
+      entry?.id ||
+      `QRQ-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const next = [
+      ...current.slice(-49),
+      {
+        id,
+        queued_at: entry?.queued_at || new Date().toISOString(),
+        site_nom: entry?.site_nom || 'Site',
+        payload: entry?.payload || {},
+      },
+    ];
+    await AsyncStorage.setItem(QR_OFFLINE_QUEUE_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return [];
+  }
+}
+
+export async function removeOfflineClockById(id) {
+  try {
+    const current = await getOfflineClockQueue();
+    const next = current.filter((item) => item.id !== id);
+    await AsyncStorage.setItem(QR_OFFLINE_QUEUE_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return [];
+  }
+}
+

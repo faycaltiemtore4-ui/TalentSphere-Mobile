@@ -14,8 +14,11 @@ import Card from "../../../components/ui/Card";
 import Badge from "../../../components/ui/Badge";
 import { colors } from "../../../theme/colors";
 import { spacing } from "../../../theme/spacing";
+import { useThemeStyles } from '../../../theme/useThemeStyles';
 
 export default function SuperAdminDashboard() {
+  s = useThemeStyles(makeSForTheme);
+
   const { user } = useAuth();
   const entreprises = useEntreprises();
   const health = useQuery({
@@ -68,7 +71,7 @@ export default function SuperAdminDashboard() {
   );
 }
 
-const s = StyleSheet.create({
+const makeSForTheme = () => StyleSheet.create({
   container: {
     flex: 1,
     padding: spacing.md,
@@ -80,3 +83,4 @@ const s = StyleSheet.create({
   row: { flexDirection: "row", gap: 12, marginTop: spacing.md },
   half: { flex: 1 },
 });
+let s = makeSForTheme();

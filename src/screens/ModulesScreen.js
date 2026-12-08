@@ -17,8 +17,12 @@ import {
   desactiverModule,
   getEntreprises,
 } from "../services/modules";
+import { colors } from '../theme/colors';
+import { useThemeStyles } from '../theme/useThemeStyles';
 
 export default function ModulesScreen() {
+  styles = useThemeStyles(makeStylesForTheme);
+
   const [entreprises, setEntreprises] = useState([]);
   const [selectedEntreprise, setSelectedEntreprise] = useState(null);
   const [modules, setModules] = useState([]);
@@ -163,7 +167,7 @@ export default function ModulesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStylesForTheme = () => StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f5f5", padding: 20 },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   title: {
@@ -176,7 +180,7 @@ const styles = StyleSheet.create({
   backButton: { marginBottom: 10 },
   backText: { fontSize: 16, color: "#1a237e", fontWeight: "bold" },
   card: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.card,
     padding: 20,
     borderRadius: 12,
     marginBottom: 10,
@@ -186,13 +190,13 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 2,
   },
-  cardTitle: { fontSize: 18, fontWeight: "bold", color: "#333" },
-  cardSubtitle: { fontSize: 14, color: "#888", marginTop: 4 },
+  cardTitle: { fontSize: 18, fontWeight: "bold", color: colors.text },
+  cardSubtitle: { fontSize: 14, color: colors.textMuted, marginTop: 4 },
   moduleCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#fff",
+    backgroundColor: colors.card,
     padding: 15,
     borderRadius: 12,
     marginBottom: 10,
@@ -203,7 +207,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   moduleInfo: { flex: 1, marginRight: 10 },
-  moduleName: { fontSize: 16, fontWeight: "bold", color: "#333" },
-  moduleDesc: { fontSize: 12, color: "#888", marginTop: 2 },
-  empty: { textAlign: "center", color: "#999", marginTop: 30 },
+  moduleName: { fontSize: 16, fontWeight: "bold", color: colors.text },
+  moduleDesc: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  empty: { textAlign: "center", color: colors.textMuted, marginTop: 30 },
 });
+let styles = makeStylesForTheme();

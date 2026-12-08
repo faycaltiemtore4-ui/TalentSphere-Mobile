@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,23 +6,35 @@ import {
   TextInput,
   TouchableOpacity,
   Modal,
-  ScrollView,
+  Switch,
+  Alert,
   StyleSheet,
   RefreshControl,
+  KeyboardAvoidingView,
+  ScrollView,
+  Platform,
 } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { pointagesApi } from '../api';
+import { pointeusesApi } from '../../pointeuses/api';
 import { employesApi } from '../../employes/api';
-import { useEntreprises } from '../../entreprises/hooks';
+import { useEntreprisesWithModules } from '../../entreprises/hooks';
+import { useAuth } from '../../../hooks/useAuth';
+import { ROLES } from '../../../config/roles';
 import { METHODE_LABELS } from '../../../modules/registry';
 import { exportToCSV, exportToPDF } from '../../../utils/exportReports';
+import { clearLocalTasksForEmployees } from '../../../utils/payrollStore';
+import { notify } from '../../../utils/notifyBus';
+import { useScope, useResolvedEntId } from '../../../context/ScopeContext';
+import ModuleScopeBar from '../../../components/ModuleScopeBar';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import Button from '../../../components/ui/Button';
 import { Loading, EmptyState, ErrorState } from '../../../components/feedback/States';
 import { colors } from '../../../theme/colors';
 import { spacing, radius } from '../../../theme/spacing';
+import { useThemeStyles } from '../../../theme/useThemeStyles';
 
 function formatDateTime(raw) {
   if (!raw) return { date: '—', time: '—' };
@@ -34,8 +46,23 @@ function formatDateTime(raw) {
   };
 }
 
+function getPointeuseSerial(p) {
+  return String(p?.serial || p?.code_bios || '').trim();
+}
+
+function getPointeuseKey(p) {
+  return String(p?.id ?? getPointeuseSerial(p));
+}
+
 export default function PointagesScreen({ defaultMethode = '' }) {
-  const [entrepriseId, setEntrepriseId] = useState(null);
+  s = useThemeStyles(makeSForTheme);
+
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const employeeSelf = user?.role === ROLES.EMPLOYE;
+  const employeeSelfId = user?.employe_id ?? user?.employee_id ?? null;
+  const isSuperAdmin = user?.role === ROLES.SUPERADMIN;
+  const { selectedSiteId, selectedDeptId } = useScope();
   const [dateFilter, setDateFilter] = useState('');
   const [resultatFilter, setResultatFilter] = useState('');
   const [methodeFilter, setMethodeFilter] = useState(defaultMethode);
@@ -43,10 +70,31 @@ export default function PointagesScreen({ defaultMethode = '' }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetIncludePresences, setResetIncludePresences] = useState(true);
+  const [resetIncludeLogs, setResetIncludeLogs] = useState(true);
+  const [resetIncludeTasks, setResetIncludeTasks] = useState(true);
+  const [resetTarget, setResetTarget] = useState('');
+  const [resetPeriodMode, setResetPeriodMode] = useState('all');
+  const [resetDepuisDate, setResetDepuisDate] = useState(() => new Date().toISOString().slice(0, 10));
   const pageSize = 20;
   const activeMethode = defaultMethode || methodeFilter;
 
-  const entreprises = useEntreprises();
+  const entreprises = useEntreprisesWithModules();
+  const rawEnts = entreprises.data || [];
+  const entList = useMemo(
+    () =>
+      defaultMethode
+        ? rawEnts.filter((e) => (e.modules_actifs || []).includes(defaultMethode))
+        : rawEnts,
+    [rawEnts, defaultMethode]
+  );
+  const entrepriseId = useResolvedEntId(entList, { allowAll: true });
+
+  useEffect(() => {
+    setPage(1);
+  }, [entrepriseId, selectedSiteId, selectedDeptId]);
 
   const employes = useQuery({
     queryKey: ['employes-lookup', entrepriseId],
@@ -55,6 +103,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
         entreprise_id: entrepriseId || undefined,
         statut: 'tous',
         limit: 500,
+        ...(employeeSelf ? { employe_id: employeeSelfId || '__none__' } : {}),
       }),
     retry: false,
   });
@@ -65,8 +114,103 @@ export default function PointagesScreen({ defaultMethode = '' }) {
       pointagesApi.list({
         entreprise_id: entrepriseId || undefined,
         date: dateFilter.trim() || undefined,
-        resultat: resultatFilter || undefined,
+        resultat: resultatFilter === 'rejets' ? undefined : resultatFilter || undefined,
+        ...(employeeSelf ? { employe_id: employeeSelfId || '__none__' } : {}),
       }),
+  });
+
+  const entPointeusesQuery = useQuery({
+    queryKey: ['pointeuses-reset-list', entrepriseId],
+    queryFn: () => pointeusesApi.list({ entreprise_id: entrepriseId }),
+    enabled: Boolean(resetModalOpen && isSuperAdmin && entrepriseId),
+  });
+  const entPointeuses = useMemo(() => {
+    const raw = Array.isArray(entPointeusesQuery.data) ? entPointeusesQuery.data : [];
+    return raw.filter(
+      (p) => p.entreprise_id == null || String(p.entreprise_id) === String(entrepriseId)
+    );
+  }, [entPointeusesQuery.data, entrepriseId]);
+
+  useEffect(() => {
+    if (!resetModalOpen || entPointeusesQuery.isLoading) return;
+    setResetTarget((prev) => {
+      if (prev === '__ALL__') return prev;
+      if (prev && entPointeuses.some((p) => getPointeuseKey(p) === prev)) return prev;
+      if (entPointeuses.length === 1) {
+        setResetIncludePresences(false);
+        return getPointeuseKey(entPointeuses[0]);
+      }
+      if (entPointeuses.length === 0) {
+        setResetIncludePresences(true);
+        return '__ALL__';
+      }
+      return '';
+    });
+  }, [resetModalOpen, entPointeusesQuery.isLoading, entPointeuses]);
+
+  const selectedResetPointeuse =
+    resetTarget && resetTarget !== '__ALL__'
+      ? entPointeuses.find((p) => getPointeuseKey(p) === resetTarget) || null
+      : null;
+  const selectedResetSerial = selectedResetPointeuse
+    ? getPointeuseSerial(selectedResetPointeuse)
+    : '';
+  const isResetAllTargets = resetTarget === '__ALL__';
+
+  const handleSelectResetTarget = (nextTarget) => {
+    setResetTarget(nextTarget);
+    setResetIncludePresences(nextTarget === '__ALL__');
+  };
+
+  const resetMutation = useMutation({
+    mutationFn: ({ entId, includePresences, includeLogs, pointeuseId, pointeuseSerial, depuisDate }) =>
+      pointagesApi.resetEntreprisePointages(entId, {
+        include_presences: includePresences,
+        include_logs: includeLogs,
+        ...(pointeuseId || pointeuseSerial
+          ? {
+              ...(pointeuseId ? { pointeuse_id: pointeuseId } : {}),
+              ...(pointeuseSerial
+                ? { serial_pointeuse: pointeuseSerial, pointeuse_serial: pointeuseSerial }
+                : {}),
+            }
+          : {}),
+        ...(depuisDate
+          ? { depuis: `${depuisDate}T00:00:00.000Z`, date_debut: depuisDate }
+          : {}),
+      }),
+    onSuccess: async (res, vars) => {
+      if (resetIncludeTasks) {
+        const empIds = (employes.data || []).map((e) => e.id);
+        await clearLocalTasksForEmployees(empIds, vars?.depuisDate || '');
+      }
+      qc.invalidateQueries({ queryKey: ['pointages'] });
+      qc.invalidateQueries({ queryKey: ['presences'] });
+      qc.invalidateQueries({ queryKey: ['admin-stats'] });
+      qc.invalidateQueries({ queryKey: ['admin-logs'] });
+      qc.invalidateQueries({ queryKey: ['entreprises'] });
+      setResetModalOpen(false);
+      setResetConfirmText('');
+      const entLabel = entMap[String(entrepriseId)] || `Entreprise #${entrepriseId}`;
+      const scopeLabel = vars?.pointeuseLabel || vars?.pointeuseSerial
+        ? `${entLabel} (${vars.pointeuseLabel || vars.pointeuseSerial})`
+        : entLabel;
+      notify({
+        nature: 'pointage',
+        tone: 'warning',
+        title: 'Pointages réinitialisés',
+        message: res?.message || `${scopeLabel} remis à zéro`,
+      });
+    },
+    onError: (e) => {
+      notify({
+        nature: 'pointage',
+        tone: 'error',
+        title: 'Échec de réinitialisation',
+        message: e.message,
+      });
+      Alert.alert('Erreur', e.message);
+    },
   });
 
   if (pointages.isLoading) return <Loading />;
@@ -74,6 +218,9 @@ export default function PointagesScreen({ defaultMethode = '' }) {
     return <ErrorState message={pointages.error.message} onRetry={pointages.refetch} />;
   }
 
+  const empRecordMap = Object.fromEntries(
+    (employes.data || []).map((e) => [String(e.id), e])
+  );
   const empMap = Object.fromEntries(
     (employes.data || []).map((e) => [
       String(e.id),
@@ -81,10 +228,12 @@ export default function PointagesScreen({ defaultMethode = '' }) {
     ])
   );
   const entMap = Object.fromEntries(
-    (entreprises.data || []).map((ent) => [String(ent.id), ent.nom])
+    rawEnts.map((ent) => [String(ent.id), ent.nom])
   );
 
-  const allItems = pointages.data?.items || [];
+  const allItems = (pointages.data?.items || []).filter((pt) =>
+    !employeeSelf || (employeeSelfId && String(pt.employe_id) === String(employeeSelfId))
+  );
 
   const isPtRetard = (pt) =>
     Boolean(
@@ -93,20 +242,45 @@ export default function PointagesScreen({ defaultMethode = '' }) {
         (pt.retard_minutes && pt.retard_minutes > 0)
     );
 
+  const getUnknownLabel = (pt, fallbackIdx) => {
+    const m = String(pt.methode || activeMethode || 'biometrie').toLowerCase();
+    const uid = pt.rfid_uid || pt.badge_uid || pt.uid;
+    if (m === 'rfid') {
+      return uid ? `Badge RFID inconnu (${uid})` : `Badge RFID inconnu #${fallbackIdx ?? ''}`;
+    }
+    if (m === 'qrcode' || m === 'mobile') {
+      return `Scan QR inconnu #${fallbackIdx ?? ''}`;
+    }
+    return `Empreinte inconnue #${fallbackIdx ?? ''}`;
+  };
+
   const getEmpName = (pt, fallbackIdx) =>
     [pt.employe_prenom || pt.employe?.prenom, pt.employe_nom || pt.employe?.nom]
       .filter(Boolean)
       .join(' ') ||
     pt.nom ||
     empMap[String(pt.employe_id)] ||
-    (pt.employe_id ? `Employé #${pt.employe_id}` : `Empreinte inconnue #${fallbackIdx ?? ''}`);
+    (pt.employe_id ? `Employé #${pt.employe_id}` : getUnknownLabel(pt, fallbackIdx));
 
   const getEntName = (pt) => pt.entreprise_nom || entMap[String(pt.entreprise_id)] || '—';
 
   const filtered = allItems.filter((pt) => {
+    const empRec = pt.employe_id ? empRecordMap[String(pt.employe_id)] : null;
+    if (selectedSiteId) {
+      const ptSiteId = pt.site_id ?? empRec?.site_id;
+      if (String(ptSiteId || '') !== String(selectedSiteId)) return false;
+    }
+    if (selectedDeptId) {
+      const ptDeptId = pt.departement_id ?? empRec?.departement_id;
+      if (String(ptDeptId || '') !== String(selectedDeptId)) return false;
+    }
     if (activeMethode) {
       const m = String(pt.methode || 'biometrie').toLowerCase();
       if (m !== activeMethode) return false;
+    }
+    if (resultatFilter === 'rejets') {
+      const resVal = String(pt.resultat || '').toLowerCase();
+      if (resVal !== 'refuse' && resVal !== 'inconnu') return false;
     }
     const isRetard = isPtRetard(pt);
     if (retardOnly && !isRetard) return false;
@@ -115,7 +289,8 @@ export default function PointagesScreen({ defaultMethode = '' }) {
       const emp = getEmpName(pt).toLowerCase();
       const ent = getEntName(pt).toLowerCase();
       const serial = String(pt.serial_pointeuse || pt.pointeuse_serial || '').toLowerCase();
-      if (!emp.includes(q) && !ent.includes(q) && !serial.includes(q)) return false;
+      const uid = String(pt.rfid_uid || pt.badge_uid || pt.uid || '').toLowerCase();
+      if (!emp.includes(q) && !ent.includes(q) && !serial.includes(q) && !uid.includes(q)) return false;
     }
     return true;
   });
@@ -177,6 +352,22 @@ export default function PointagesScreen({ defaultMethode = '' }) {
           <Ionicons name="download-outline" size={16} color={colors.danger} />
           <Text style={s.exportText}>PDF</Text>
         </TouchableOpacity>
+        {isSuperAdmin && !!entrepriseId && (
+          <TouchableOpacity
+            style={[s.exportBtn, { borderColor: colors.danger, backgroundColor: '#fef2f2' }]}
+            onPress={() => {
+              setResetConfirmText('');
+              setResetTarget('');
+              setResetPeriodMode('all');
+              setResetDepuisDate(new Date().toISOString().slice(0, 10));
+              setResetIncludePresences(false);
+              setResetModalOpen(true);
+            }}
+          >
+            <Ionicons name="refresh-outline" size={16} color={colors.danger} />
+            <Text style={[s.exportText, { color: colors.danger }]}>Réinitialiser (Tests)</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <TextInput
@@ -199,31 +390,12 @@ export default function PointagesScreen({ defaultMethode = '' }) {
         }}
       />
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.horizList}>
-        <TouchableOpacity
-          style={[s.chip, !entrepriseId && s.chipActive]}
-          onPress={() => {
-            setEntrepriseId(null);
-            setPage(1);
-          }}
-        >
-          <Text style={[s.chipText, !entrepriseId && s.chipTextActive]}>Toutes</Text>
-        </TouchableOpacity>
-        {(entreprises.data || []).map((ent) => (
-          <TouchableOpacity
-            key={ent.id}
-            style={[s.chip, entrepriseId === ent.id && s.chipActive]}
-            onPress={() => {
-              setEntrepriseId(ent.id);
-              setPage(1);
-            }}
-          >
-            <Text style={[s.chipText, entrepriseId === ent.id && s.chipTextActive]}>
-              {ent.nom}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      <ModuleScopeBar
+        entreprises={entList}
+        allowAllEnts
+        showSite
+        showDept
+      />
 
       {!defaultMethode && (
         <View style={s.resRow}>
@@ -251,12 +423,19 @@ export default function PointagesScreen({ defaultMethode = '' }) {
         {[
           ['', 'Tous'],
           ['accepte', 'Acceptés'],
+          ['rejets', 'Rejets & Inconnus'],
           ['refuse', 'Refusés'],
           ['inconnu', 'Inconnus'],
         ].map(([k, lbl]) => (
           <TouchableOpacity
             key={k || 'all'}
-            style={[s.chip, resultatFilter === k && s.chipActive]}
+            style={[
+              s.chip,
+              resultatFilter === k && {
+                backgroundColor: k === 'rejets' ? colors.danger : colors.primary,
+                borderColor: k === 'rejets' ? colors.danger : colors.primary,
+              },
+            ]}
             onPress={() => {
               setResultatFilter(k);
               setPage(1);
@@ -285,6 +464,8 @@ export default function PointagesScreen({ defaultMethode = '' }) {
       <FlatList
         data={visible}
         keyExtractor={(item, idx) => String(item.id || idx)}
+        contentContainerStyle={{ paddingBottom: 32 }}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={pointages.isRefetching} onRefresh={pointages.refetch} />
         }
@@ -303,7 +484,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
             <TouchableOpacity onPress={() => setSelected(pt)}>
               <Card>
                 <View style={s.cardRow}>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={s.cardTitle}>{empName}</Text>
                     <Text style={s.muted}>
                       {date} à {time}
@@ -318,7 +499,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
                         .join(' • ')}
                     </Text>
                   </View>
-                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                  <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 0, marginLeft: 8 }}>
                     <Badge
                       label={pt.resultat === 'inconnu' ? 'Inconnu' : pt.resultat === 'refuse' ? 'Refusé' : isSortie ? 'Sortie' : 'Entrée'}
                       tone={resTone}
@@ -358,7 +539,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
         }
       />
 
-      <Modal visible={!!selected} animationType="slide" transparent>
+      <Modal visible={!!selected} animationType="slide" transparent onRequestClose={() => setSelected(null)}>
         <View style={s.modalBackdrop}>
           <View style={s.modalSheet}>
             {selected && (
@@ -392,18 +573,181 @@ export default function PointagesScreen({ defaultMethode = '' }) {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={resetModalOpen && isSuperAdmin && !!entrepriseId}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setResetModalOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={s.modalBackdrop}>
+            <View style={s.modalSheet}>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 12 }}>
+                <Text style={[s.modalTitle, { color: colors.danger }]}>
+                  Réinitialiser les pointages de test
+                </Text>
+                <Text style={{ fontSize: 13, color: colors.text, marginBottom: 12, lineHeight: 19 }}>
+                  Entreprise : {entMap[String(entrepriseId)] || `#${entrepriseId}`}. Les sites, départements, employés, horaires, pointeuses BIOS et empreintes enrôlées sont conservés.
+                </Text>
+
+                <Text style={s.resetLabel}>Pointeuse ciblée</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.horizList}>
+                  {entPointeuses.map((p) => {
+                    const key = getPointeuseKey(p);
+                    const serial = getPointeuseSerial(p);
+                    const active = resetTarget === key;
+                    return (
+                      <TouchableOpacity
+                        key={key}
+                        style={[s.chip, active && s.chipActive]}
+                        onPress={() => handleSelectResetTarget(key)}
+                      >
+                        <Text style={[s.chipText, active && s.chipTextActive]}>
+                          {p.nom || serial}{serial ? ` (${serial})` : ''}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  <TouchableOpacity
+                    style={[
+                      s.chip,
+                      isResetAllTargets && { backgroundColor: colors.danger, borderColor: colors.danger },
+                    ]}
+                    onPress={() => handleSelectResetTarget('__ALL__')}
+                  >
+                    <Text style={[s.chipText, isResetAllTargets && s.chipTextActive]}>
+                      ⚠️ Toute l&apos;entreprise ({entPointeuses.length})
+                    </Text>
+                  </TouchableOpacity>
+                </ScrollView>
+
+                <Text style={s.resetLabel}>Période à effacer</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.horizList}>
+                  {[
+                    ['all', "Tout l'historique"],
+                    ['today', "Aujourd'hui"],
+                    ['custom', 'À partir du...'],
+                  ].map(([k, lbl]) => (
+                    <TouchableOpacity
+                      key={k}
+                      style={[s.chip, resetPeriodMode === k && s.chipActive]}
+                      onPress={() => setResetPeriodMode(k)}
+                    >
+                      <Text style={[s.chipText, resetPeriodMode === k && s.chipTextActive]}>{lbl}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+                {resetPeriodMode === 'custom' && (
+                  <TextInput
+                    style={s.input}
+                    placeholder="Date début (AAAA-MM-JJ)"
+                    value={resetDepuisDate}
+                    onChangeText={setResetDepuisDate}
+                  />
+                )}
+
+                {entPointeuses.length > 1 && isResetAllTargets && resetPeriodMode === 'all' && (
+                  <View style={s.warnNoticeBox}>
+                    <Text style={s.warnNoticeText}>
+                      ⚠️ Cette entreprise a {entPointeuses.length} pointeuses. En laissant « Toute l&apos;entreprise », les anciennes pointeuses seront aussi effacées. Sélectionnez uniquement la nouvelle pointeuse pour les préserver.
+                    </Text>
+                  </View>
+                )}
+
+                {!!selectedResetPointeuse && (
+                  <View style={s.safeNoticeBox}>
+                    <Text style={s.safeNoticeText}>
+                      ✓ Seuls les pointages/logs de {selectedResetPointeuse.nom || selectedResetSerial}{selectedResetSerial ? ` (${selectedResetSerial})` : ''} seront effacés. Les autres pointeuses restent intactes.
+                    </Text>
+                  </View>
+                )}
+
+                <View style={s.switchRow}>
+                  <Text style={s.switchLabel}>Effacer les présences calculées / justifications</Text>
+                  <Switch value={resetIncludePresences} onValueChange={setResetIncludePresences} />
+                </View>
+                <View style={s.switchRow}>
+                  <Text style={s.switchLabel}>Effacer les rejets / empreintes inconnues</Text>
+                  <Switch value={resetIncludeLogs} onValueChange={setResetIncludeLogs} />
+                </View>
+                <View style={s.switchRow}>
+                  <Text style={s.switchLabel}>Effacer les tâches locales de test</Text>
+                  <Switch value={resetIncludeTasks} onValueChange={setResetIncludeTasks} />
+                </View>
+
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textMuted, marginTop: 8, marginBottom: 4 }}>
+                  Tapez REINITIALISER pour confirmer
+                </Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="REINITIALISER"
+                  autoCapitalize="characters"
+                  value={resetConfirmText}
+                  onChangeText={setResetConfirmText}
+                />
+                <Button
+                  title="Confirmer la remise à zéro"
+                  loading={resetMutation.isPending}
+                  disabled={
+                    resetConfirmText.trim().toUpperCase() !== 'REINITIALISER' ||
+                    (!resetTarget && entPointeuses.length > 0)
+                  }
+                  style={{
+                    backgroundColor:
+                      resetConfirmText.trim().toUpperCase() === 'REINITIALISER' &&
+                      (Boolean(resetTarget) || entPointeuses.length === 0)
+                        ? colors.danger
+                        : '#CBD5E1',
+                    marginTop: 4,
+                  }}
+                  onPress={() => {
+                    const resolvedDepuis =
+                      resetPeriodMode === 'today'
+                        ? new Date().toISOString().slice(0, 10)
+                        : resetPeriodMode === 'custom'
+                          ? resetDepuisDate.trim()
+                          : '';
+                    if (resetPeriodMode === 'custom' && !/^\d{4}-\d{2}-\d{2}$/.test(resolvedDepuis)) {
+                      return Alert.alert('Erreur', 'Format de date attendu : AAAA-MM-JJ');
+                    }
+                    resetMutation.mutate({
+                      entId: entrepriseId,
+                      includePresences: resetIncludePresences,
+                      includeLogs: resetIncludeLogs,
+                      pointeuseId: selectedResetPointeuse?.id,
+                      pointeuseSerial: selectedResetSerial,
+                      pointeuseLabel: selectedResetPointeuse?.nom || selectedResetSerial,
+                      depuisDate: resolvedDepuis,
+                    });
+                  }}
+                />
+                <TouchableOpacity
+                  style={{ padding: 12, alignItems: 'center' }}
+                  onPress={() => setResetModalOpen(false)}
+                >
+                  <Text style={{ color: colors.textMuted, fontWeight: '700' }}>Annuler</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
 
-const s = StyleSheet.create({
+const makeSForTheme = () => StyleSheet.create({
   container: { flex: 1, padding: spacing.md, backgroundColor: colors.background },
-  exportRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  exportRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   exportBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.sm,
@@ -419,29 +763,62 @@ const s = StyleSheet.create({
     padding: 10,
     marginBottom: 8,
   },
-  horizList: { marginBottom: 8, maxHeight: 38 },
-  resRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 8 },
+  horizList: { marginBottom: 8, flexGrow: 0 },
+  resRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
   chip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: '#fff',
-    marginRight: 6,
+    backgroundColor: colors.card,
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 12, fontWeight: '600', color: colors.text },
   chipTextActive: { color: '#fff' },
-  subRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  subRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 10 },
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   cardTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
   muted: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   smallMuted: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  pager: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 },
-  pageBtn: { paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#fff', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border },
+  pager: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 12 },
+  pageBtn: { paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.card, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border },
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
-  modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20 },
+  modalSheet: {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    paddingBottom: Platform.OS === 'android' ? 28 : 20,
+  },
   modalTitle: { fontSize: 20, fontWeight: '700', color: '#1a237e', marginBottom: 12 },
   detailLine: { fontSize: 14, color: colors.text, marginBottom: 6 },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 6,
+  },
+  switchLabel: { flex: 1, minWidth: 0, fontSize: 13, color: colors.text },
+  resetLabel: { fontSize: 12, fontWeight: '700', color: colors.textMuted, marginBottom: 6 },
+  warnNoticeBox: {
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    marginBottom: 10,
+  },
+  warnNoticeText: { fontSize: 12, color: '#92400E', lineHeight: 17 },
+  safeNoticeBox: {
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    marginBottom: 10,
+  },
+  safeNoticeText: { fontSize: 12, color: '#166534', lineHeight: 17, fontWeight: '600' },
 });
+let s = makeSForTheme();

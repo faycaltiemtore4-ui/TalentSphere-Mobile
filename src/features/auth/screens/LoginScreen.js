@@ -1,33 +1,51 @@
-import React, { useState } from "react";
+import React, { useState } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
-  ActivityIndicator,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-} from "react-native";
-import { useAuth } from "../../../hooks/useAuth";
-import { colors } from "../../../theme/colors";
-import { spacing, radius } from "../../../theme/spacing";
+  ActivityIndicator,
+} from 'react-native';
+import { useAuth } from '../../../hooks/useAuth';
+import { resolveLoginCandidates } from '../../../utils/employeeAccount';
+import { colors } from '../../../theme/colors';
+import { radius } from '../../../theme/spacing';
+import { useThemeStyles } from '../../../theme/useThemeStyles';
 
-export default function LoginScreen() {
+export default function LoginScreen({ onShowOnboarding }) {
+  s = useThemeStyles(makeSForTheme);
+
   const { login } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
 
   const submit = async () => {
-    if (!email || !password) return setError("Email et mot de passe requis.");
+    const candidates = resolveLoginCandidates(email);
+    if (candidates.length === 0 || !password) {
+      setError('Identifiant et mot de passe requis.');
+      return;
+    }
     setLoading(true);
-    setError("");
+    setError('');
     try {
-      await login(email.trim(), password);
-    } catch (e) {
-      setError(e.message);
+      let lastErr = null;
+      for (let i = 0; i < candidates.length; i += 1) {
+        try {
+          await login(candidates[i], password);
+          return;
+        } catch (err) {
+          lastErr = err;
+          if (err?.status && err.status !== 400 && err.status !== 401) {
+            break;
+          }
+        }
+      }
+      setError(lastErr?.message || 'Identifiants invalides.');
     } finally {
       setLoading(false);
     }
@@ -35,72 +53,131 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={s.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={s.safe}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Text style={s.title}>TalentSphere</Text>
-      <Text style={s.sub}>Connexion</Text>
-      <TextInput
-        style={s.input}
-        placeholder="Email"
-        autoCapitalize="none"
-        keyboardType="email-address"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <TextInput
-        style={s.input}
-        placeholder="Mot de passe"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
-      {!!error && <Text style={s.error}>{error}</Text>}
-      <TouchableOpacity style={s.button} onPress={submit} disabled={loading}>
-        {loading ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={s.buttonText}>Se connecter</Text>
+      <View style={s.card}>
+        <Text style={s.title}>TalentSphere</Text>
+        <Text style={s.subtitle}>Connexion à votre espace</Text>
+
+        <TextInput
+          style={s.input}
+          placeholder="Email, téléphone ou matricule"
+          autoCapitalize="none"
+          keyboardType="default"
+          value={email}
+          onChangeText={setEmail}
+        />
+        <TextInput
+          style={s.input}
+          placeholder="Mot de passe"
+          secureTextEntry
+          value={password}
+          onChangeText={setPassword}
+        />
+
+        {!!error && <Text style={s.error}>{error}</Text>}
+
+        <TouchableOpacity
+          style={s.btn}
+          onPress={submit}
+          disabled={loading}
+          activeOpacity={0.85}
+        >
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={s.btnText}>Se connecter</Text>
+          )}
+        </TouchableOpacity>
+
+        {loading && <Text style={s.loadingHint}>Connexion au serveur en cours...</Text>}
+
+        {onShowOnboarding && (
+          <TouchableOpacity
+            style={s.guideLink}
+            onPress={onShowOnboarding}
+            activeOpacity={0.7}
+          >
+            <Text style={s.guideLinkText}>
+              Découvrir l&apos;application (guide première installation)
+            </Text>
+          </TouchableOpacity>
         )}
-      </TouchableOpacity>
-      {loading && <Text style={s.hint}>Connexion au serveur en cours...</Text>}
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
-const s = StyleSheet.create({
-  container: {
+const makeSForTheme = () => StyleSheet.create({
+  safe: {
     flex: 1,
-    justifyContent: "center",
-    padding: spacing.lg,
+    justifyContent: 'center',
+    padding: 20,
     backgroundColor: colors.background,
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 22,
   },
   title: {
     fontSize: 28,
-    fontWeight: "700",
+    fontWeight: '800',
     color: colors.primary,
-    textAlign: "center",
+    textAlign: 'center',
   },
-  sub: {
-    textAlign: "center",
+  subtitle: {
+    textAlign: 'center',
     color: colors.textMuted,
-    marginBottom: spacing.lg,
+    marginTop: 6,
+    marginBottom: 22,
+    fontSize: 14,
   },
   input: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
-    padding: 12,
-    marginBottom: spacing.md,
+    padding: 13,
+    marginBottom: 12,
+    fontSize: 15,
+    color: colors.text,
   },
-  button: {
+  error: {
+    color: colors.danger,
+    marginBottom: 12,
+    fontSize: 13.5,
+  },
+  btn: {
     backgroundColor: colors.primary,
-    padding: 14,
     borderRadius: radius.md,
-    alignItems: "center",
+    paddingVertical: 14,
+    alignItems: 'center',
   },
-  buttonText: { color: "#fff", fontWeight: "600" },
-  error: { color: colors.danger, marginBottom: spacing.md },
-  hint: { textAlign: "center", color: colors.textMuted, marginTop: spacing.md },
+  btnText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  loadingHint: {
+    textAlign: 'center',
+    color: colors.textMuted,
+    marginTop: 12,
+    fontSize: 13,
+  },
+  guideLink: {
+    marginTop: 14,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  guideLinkText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
 });
+let s = makeSForTheme();

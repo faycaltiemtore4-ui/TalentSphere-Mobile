@@ -30,7 +30,8 @@ client.interceptors.response.use(
     }
 
     // Token expiré : déconnexion automatique (sauf sur l'écran de login)
-    if (error.response?.status === 401 && !config?.url?.includes('/api/auth/login')) {
+    const isPushUnregister = config?.url?.includes('/api/notifications/register') && config?.method === 'delete';
+    if (error.response?.status === 401 && !config?.url?.includes('/api/auth/login') && !isPushUnregister) {
       logoutHandler?.();
     }
 

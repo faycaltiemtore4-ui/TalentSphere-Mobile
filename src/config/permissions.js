@@ -6,6 +6,7 @@ export const PERMISSIONS = {
   GERER_MODULES: 'gerer_modules',
   GERER_UTILISATEURS: 'gerer_utilisateurs',
   CREER_COMPTES: 'creer_comptes',
+  CREER_SITES: 'creer_sites',
   GERER_SITES: 'gerer_sites',
   GERER_DEPARTEMENTS: 'gerer_departements',
   GERER_EMPLOYES: 'gerer_employes',
@@ -17,4 +18,5 @@ export const PERMISSIONS = {
   VOIR_POINTAGES: 'voir_pointages',
   VOIR_PRESENCES: 'voir_presences',
   GERER_PRESENCES: 'gerer_presences',
+  JUSTIFIER_MES_PRESENCES: 'justifier_mes_presences',
 };

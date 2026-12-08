@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   SafeAreaView,
   View,
@@ -7,13 +7,24 @@ import {
   Modal,
   ScrollView,
   StyleSheet,
+  Platform,
+  StatusBar,
+  useWindowDimensions,
 } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
 import { ACCESS, isAllowed } from '../config/access';
 import { PERMISSIONS, NIVEAU } from '../config/permissions';
 import { ROLES, ROLE_LABELS } from '../config/roles';
 import { MODULE_REGISTRY } from '../modules/registry';
+import { ScopeProvider } from '../context/ScopeContext';
+import { NotificationProvider } from '../context/NotificationContext';
+import NotificationBannerHost from '../components/NotificationBannerHost';
+import LiveActivityMonitor from '../components/LiveActivityMonitor';
+import ErrorBoundary from '../components/ErrorBoundary';
+import { notify, wasCustomNotifyJustHandled } from '../utils/notifyBus';
+import { reopenRoleGuide } from '../utils/onboardingStorage';
 import { colors } from '../theme/colors';
 
 import DashboardScreen from '../features/dashboard/screens/DashboardScreen';
@@ -32,10 +43,52 @@ import UtilisateursScreen from '../features/utilisateurs/screens/UtilisateursScr
 import ModulesScreen from '../features/modules/screens/ModulesScreen';
 import NotificationsScreen from '../features/notifications/screens/NotificationsScreen';
 import MoreScreen from '../features/auth/screens/MoreScreen';
+import { useThemeStyles } from '../theme/useThemeStyles';
+
+function MutationErrorBridge() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const cache = qc.getMutationCache();
+    if (!cache || typeof cache.subscribe !== 'function') return undefined;
+    const seenErrors = new WeakSet();
+    return cache.subscribe((event) => {
+      const mut = event?.mutation;
+      const err = mut?.state?.error;
+      if (event?.type === 'updated' && mut?.state?.status === 'error' && err && !seenErrors.has(mut)) {
+        seenErrors.add(mut);
+        setTimeout(() => {
+          if (wasCustomNotifyJustHandled(900)) return;
+          notify({
+            nature: 'erreur',
+            tone: 'error',
+            title: 'Échec de l’opération',
+            message: err?.message || 'Une erreur est survenue.',
+            markHandled: false,
+          });
+        }, 60);
+      }
+    });
+  }, [qc]);
+  return null;
+}
 
 export default function AppNavigator() {
+  s = useThemeStyles(makeSForTheme);
+
   const ctx = useAuth();
   const { user } = ctx;
+  const qc = useQueryClient();
+  const prevUserIdRef = React.useRef(user?.id ?? null);
+  useEffect(() => {
+    const nextId = user?.id ?? null;
+    if (prevUserIdRef.current !== nextId) {
+      prevUserIdRef.current = nextId;
+      qc.clear();
+    }
+  }, [user?.id, qc]);
+  const { height: windowHeight } = useWindowDimensions();
+  const androidTopInset = Platform.OS === 'android' ? Math.max(StatusBar.currentHeight || 0, 24) : 0;
+  const androidBottomInset = Platform.OS === 'android' ? 14 : 0;
 
   const spaces = useMemo(() => {
     const modRuleByCode = {
@@ -67,10 +120,19 @@ export default function AppNavigator() {
         if (mod.code === 'biometrie' && t.key === 'pointeuses') {
           return { ...t, rule: ACCESS.pointeuses };
         }
-        if (mod.code === 'qrcode' && t.key === 'sites_qr') {
+        if (mod.code === 'qrcode' && (t.key === 'sites_qr' || t.key === 'enrolement_mobile')) {
           return {
             ...t,
             rule: { roles: [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.RH, ROLES.TECHNICIEN] },
+          };
+        }
+        if (mod.code === 'rfid' && t.key === 'lecteurs') {
+          return { ...t, rule: ACCESS.pointeuses };
+        }
+        if (mod.code === 'rfid' && t.key === 'badges') {
+          return {
+            ...t,
+            rule: { permission: PERMISSIONS.GERER_EMPLOYES, niveau: NIVEAU.LECTURE },
           };
         }
         if (t.key === 'pointages') {
@@ -166,12 +228,20 @@ export default function AppNavigator() {
   const visibleSpaces = useMemo(
     () =>
       spaces
-        .filter((sp) => isAllowed(sp.rule, ctx))
+        .filter((sp) =>
+          user?.role === ROLES.EMPLOYE
+            ? ['accueil', 'presences', 'compte'].includes(sp.key)
+            : isAllowed(sp.rule, ctx)
+        )
         .map((sp) => ({
           ...sp,
-          visibleTabs: (sp.tabs || []).filter((t) => isAllowed(t.rule, ctx)),
+          visibleTabs: (sp.tabs || []).filter((t) =>
+            user?.role === ROLES.EMPLOYE
+              ? sp.key !== 'presences' || ['presences', 'historique'].includes(t.key)
+              : isAllowed(t.rule, ctx)
+          ),
         })),
-    [spaces, ctx]
+    [spaces, ctx, user?.role]
   );
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -180,6 +250,16 @@ export default function AppNavigator() {
   const [entreprisesStack, setEntreprisesStack] = useState([{ screen: 'EntreprisesList', params: {} }]);
   const [bioStack, setBioStack] = useState([{ screen: 'PointeusesList', params: {} }]);
   const [compteNotifications, setCompteNotifications] = useState(false);
+  const [headerNotifications, setHeaderNotifications] = useState(false);
+  const [guideVersion, setGuideVersion] = useState(0);
+
+  useEffect(() => {
+    if (user?.role === ROLES.EMPLOYE) {
+      setHeaderNotifications(false);
+      setCompteNotifications(false);
+      setActiveSpaceKey('accueil');
+    }
+  }, [user?.role]);
 
   const currentSpace =
     visibleSpaces.find((sp) => sp.key === activeSpaceKey) || visibleSpaces[0];
@@ -203,6 +283,7 @@ export default function AppNavigator() {
       setBioStack([{ screen: 'PointeusesList', params: {} }]);
     }
     setCompteNotifications(false);
+    setHeaderNotifications(false);
     setMenuOpen(false);
   };
 
@@ -229,6 +310,13 @@ export default function AppNavigator() {
   const currentBioEntry = bioStack[bioStack.length - 1];
 
   const getHeader = () => {
+    if (headerNotifications && user?.role !== ROLES.EMPLOYE) {
+      return {
+        title: 'Notifications & Alertes',
+        canBack: true,
+        onBack: () => setHeaderNotifications(false),
+      };
+    }
     if (currentSpaceKey === 'organisation' && currentTabKey === 'entreprises') {
       if (currentEntrepriseEntry.screen === 'EntrepriseDetail') {
         return { title: 'Fiche entreprise', canBack: true, onBack: entreprisesNav.goBack };
@@ -242,7 +330,7 @@ export default function AppNavigator() {
         return { title: "Assistant d'installation", canBack: true, onBack: bioNav.goBack };
       }
     }
-    if (currentSpaceKey === 'compte' && compteNotifications) {
+    if (currentSpaceKey === 'compte' && compteNotifications && user?.role !== ROLES.EMPLOYE) {
       return {
         title: 'Notifications & Alertes',
         canBack: true,
@@ -259,11 +347,15 @@ export default function AppNavigator() {
   const header = getHeader();
 
   const renderScreen = () => {
+    if (headerNotifications && user?.role !== ROLES.EMPLOYE) {
+      return <NotificationsScreen />;
+    }
     if (currentSpaceKey === 'accueil') {
       return (
         <DashboardScreen
           onNavigateSpace={navigateSpace}
           onInstallTerminal={openInstallTerminal}
+          guideVersion={guideVersion}
         />
       );
     }
@@ -323,6 +415,7 @@ export default function AppNavigator() {
         <RfidModuleScreen
           activeTab={currentTabKey || 'lecteurs'}
           navigation={bioNav}
+          onNavigateTab={(tabKey) => navigateSpace('mod_rfid', tabKey)}
           onNavigateAdmin={() => navigateSpace('admin', 'equipements')}
         />
       );
@@ -343,8 +436,17 @@ export default function AppNavigator() {
     }
 
     if (currentSpaceKey === 'compte') {
-      if (compteNotifications) return <NotificationsScreen />;
-      return <MoreScreen onOpenNotifications={() => setCompteNotifications(true)} />;
+      if (compteNotifications && user?.role !== ROLES.EMPLOYE) return <NotificationsScreen />;
+      return (
+        <MoreScreen
+          onOpenNotifications={() => setCompteNotifications(true)}
+          onReopenGuide={async () => {
+            await reopenRoleGuide(user?.id);
+            setGuideVersion((v) => v + 1);
+            navigateSpace('accueil');
+          }}
+        />
+      );
     }
 
     return null;
@@ -364,30 +466,66 @@ export default function AppNavigator() {
   }, [visibleSpaces]);
 
   return (
-    <SafeAreaView style={s.safe}>
-      <View style={s.header}>
-        <View style={s.headerLeft}>
-          <TouchableOpacity onPress={() => setMenuOpen(true)} style={s.iconBtn}>
-            <Ionicons name="menu" size={24} color={colors.primary} />
-          </TouchableOpacity>
-          {header.canBack && (
-            <TouchableOpacity onPress={header.onBack} style={s.iconBtn}>
-              <Ionicons name="arrow-back" size={22} color={colors.primary} />
+    <ErrorBoundary>
+    <NotificationProvider>
+    <ScopeProvider>
+      <SafeAreaView style={s.safe}>
+        <View style={[s.header, { paddingTop: androidTopInset, minHeight: 54 + androidTopInset }]}>
+          <View style={s.headerLeft}>
+            <TouchableOpacity onPress={() => setMenuOpen(true)} style={s.iconBtn}>
+              <Ionicons name="menu" size={24} color={colors.primary} />
             </TouchableOpacity>
-          )}
-          <Text style={s.headerTitle} numberOfLines={1}>
-            {header.title}
-          </Text>
+            {header.canBack && (
+              <TouchableOpacity onPress={header.onBack} style={s.iconBtn}>
+                <Ionicons name="arrow-back" size={22} color={colors.primary} />
+              </TouchableOpacity>
+            )}
+            <Text style={s.headerTitle} numberOfLines={1} ellipsizeMode="tail">
+              {header.title}
+            </Text>
+          </View>
+          <View style={s.headerRight}>
+            {user?.role !== ROLES.EMPLOYE && (
+              <TouchableOpacity
+                onPress={() => setHeaderNotifications((v) => !v)}
+                style={[s.iconBtn, headerNotifications && { backgroundColor: colors.accentSurface, borderRadius: 8 }]}
+              >
+                <Ionicons
+                  name={headerNotifications ? 'notifications' : 'notifications-outline'}
+                  size={21}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={s.spacePill} onPress={() => setMenuOpen(true)}>
+              <Text style={s.spacePillText} numberOfLines={1} ellipsizeMode="tail">
+                {currentSpace?.shortTitle || 'Menu'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-        <TouchableOpacity style={s.spacePill} onPress={() => setMenuOpen(true)}>
-          <Text style={s.spacePillText}>{currentSpace?.shortTitle || 'Menu'}</Text>
-        </TouchableOpacity>
-      </View>
 
-      <View style={s.body}>{renderScreen()}</View>
+        <View
+          style={[
+            s.body,
+            (!showBottomTabs || (headerNotifications && user?.role !== ROLES.EMPLOYE)) && androidBottomInset > 0
+              ? { paddingBottom: androidBottomInset }
+              : null,
+          ]}
+        >
+          {renderScreen()}
+        </View>
 
-      {showBottomTabs && (
-        <View style={s.bottomBar}>
+        {showBottomTabs && !(headerNotifications && user?.role !== ROLES.EMPLOYE) && (
+        <View
+          style={[
+            s.bottomBar,
+            {
+              paddingBottom: Platform.OS === 'android' ? androidBottomInset : 4,
+              minHeight: 58 + androidBottomInset,
+            },
+          ]}
+        >
           {visibleTabs.map((t) => {
             const active = t.key === currentTabKey;
             return (
@@ -418,26 +556,44 @@ export default function AppNavigator() {
         </View>
       )}
 
-      <Modal visible={menuOpen} animationType="fade" transparent>
+      <Modal
+        visible={menuOpen}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setMenuOpen(false)}
+      >
         <TouchableOpacity
           style={s.menuBackdrop}
           activeOpacity={1}
           onPress={() => setMenuOpen(false)}
         >
-          <View style={s.menuPanel} onStartShouldSetResponder={() => true}>
+          <View
+            style={[
+              s.menuPanel,
+              {
+                paddingTop: androidTopInset ? androidTopInset + 12 : 36,
+                maxHeight: Math.round(windowHeight * 0.86),
+              },
+            ]}
+            onStartShouldSetResponder={() => true}
+          >
             <View style={s.menuHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.menuTitle}>Navigation TalentSphere</Text>
-                <Text style={s.menuSub}>
+              <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+                <Text style={s.menuTitle} numberOfLines={1}>Navigation TalentSphere</Text>
+                <Text style={s.menuSub} numberOfLines={1} ellipsizeMode="tail">
                   {user?.email} • {ROLE_LABELS[user?.role] || user?.role}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setMenuOpen(false)}>
+              <TouchableOpacity onPress={() => setMenuOpen(false)} style={s.iconBtn}>
                 <Ionicons name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ maxHeight: 480 }}>
+            <ScrollView
+              style={{ maxHeight: Math.max(260, Math.round(windowHeight * 0.65)) }}
+              contentContainerStyle={{ paddingBottom: 12 }}
+              showsVerticalScrollIndicator
+            >
               {groupedSpaces.map((grp) => (
                 <View key={grp.title}>
                   <Text style={s.groupTitle}>{grp.title}</Text>
@@ -454,11 +610,13 @@ export default function AppNavigator() {
                           size={20}
                           color={active ? colors.primary : colors.text}
                         />
-                        <View style={{ flex: 1 }}>
-                          <Text style={[s.menuItemTitle, active && { color: colors.primary }]}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={[s.menuItemTitle, active && { color: colors.primary }]} numberOfLines={1}>
                             {sp.title}
                           </Text>
-                          <Text style={s.menuItemSub}>{sp.subtitle}</Text>
+                          <Text style={s.menuItemSub} numberOfLines={2}>
+                            {sp.subtitle}
+                          </Text>
                         </View>
                         <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                       </TouchableOpacity>
@@ -470,48 +628,63 @@ export default function AppNavigator() {
           </View>
         </TouchableOpacity>
       </Modal>
-    </SafeAreaView>
+      </SafeAreaView>
+      <MutationErrorBridge />
+      <LiveActivityMonitor />
+      <NotificationBannerHost
+        showBottomTabs={showBottomTabs && !(headerNotifications && user?.role !== ROLES.EMPLOYE)}
+        androidBottomInset={androidBottomInset}
+      />
+    </ScopeProvider>
+    </NotificationProvider>
+    </ErrorBoundary>
   );
 }
 
-const s = StyleSheet.create({
+const makeSForTheme = () => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   header: {
-    height: 54,
-    backgroundColor: '#FFFFFF',
+    minHeight: 54,
+    backgroundColor: colors.card,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    paddingBottom: 6,
+    gap: 6,
   },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
   iconBtn: { padding: 6 },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: colors.text, flex: 1 },
+  headerTitle: { fontSize: 16, fontWeight: '700', color: colors.text, flex: 1, minWidth: 0 },
   spacePill: {
-    backgroundColor: '#EEF4FF',
+    backgroundColor: colors.accentSurface,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
+    maxWidth: 108,
   },
   spacePillText: { fontSize: 11, fontWeight: '700', color: colors.primary },
-  body: { flex: 1 },
+  body: { flex: 1, minWidth: 0 },
   bottomBar: {
-    height: 60,
-    backgroundColor: '#FFFFFF',
+    minHeight: 58,
+    backgroundColor: colors.card,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
+    paddingTop: 6,
+    paddingHorizontal: 4,
   },
-  tabBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
-  tabText: { fontSize: 11, color: colors.textMuted, marginTop: 2, fontWeight: '500' },
+  tabBtn: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, paddingHorizontal: 2 },
+  tabText: { fontSize: 10.5, color: colors.textMuted, marginTop: 2, fontWeight: '500', textAlign: 'center' },
   tabTextActive: { color: colors.primary, fontWeight: '700' },
   menuBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-start' },
   menuPanel: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     borderBottomLeftRadius: 18,
     borderBottomRightRadius: 18,
     padding: 16,
@@ -537,14 +710,15 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.surfaceMuted,
     padding: 10,
     borderRadius: 10,
     marginBottom: 6,
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  menuItemActive: { backgroundColor: '#EEF4FF', borderColor: colors.primary },
+  menuItemActive: { backgroundColor: colors.accentSurface, borderColor: colors.primary },
   menuItemTitle: { fontSize: 14, fontWeight: '600', color: colors.text },
   menuItemSub: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
 });
+let s = makeSForTheme();
