@@ -10,11 +10,19 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.faycalapps.talentsphere",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "Autoriser TalentSphere à utiliser l’appareil photo pour scanner les QR codes de pointage et d’inscription.",
+        "NSLocationWhenInUseUsageDescription": "Autoriser TalentSphere à accéder à votre position GPS afin de valider votre présence sur site."
       }
     },
     "android": {
       "package": "com.faycalapps.talentsphere",
+      "permissions": [
+        "CAMERA",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -29,14 +37,26 @@
       "expo-secure-store",
       "expo-sharing",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Autoriser TalentSphere à utiliser l’appareil photo pour scanner les QR codes de pointage et d’inscription."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Autoriser TalentSphere à accéder à votre position GPS afin de valider votre présence sur site."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "defaultChannel": "attendance-alerts-v2",
-          "sounds": [
-            "./assets/attendance-alert.wav"
-          ]
+          "sounds": ["./assets/attendance_alert.wav"]
         }
-      ]
+      ],
+      "expo-font",
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {
