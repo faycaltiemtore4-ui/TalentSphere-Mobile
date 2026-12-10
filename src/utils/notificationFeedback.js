@@ -3,7 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance, AndroidNotificationPriority, SchedulableTriggerInputTypes } from 'expo-notifications';
 
 export const ALERT_CHANNEL_ID = 'attendance-alerts-v2';
-export const ALERT_SOUND_FILE = 'attendance-alert.wav';
+export const ALERT_SOUND_FILE = 'attendance_alert.wav';
 
 export async function configureNotificationSounds() {
   if (Platform.OS === 'android') {
