@@ -27,6 +27,7 @@
     "expo-sharing": "~58.0.24",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.23",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
@@ -44,7 +45,9 @@
     "build:android:apk": "eas build -p android --profile preview",
     "build:android:aab": "eas build -p android --profile production",
     "build:ios:preview": "eas build -p ios --profile preview",
-    "build:ios:prod": "eas build -p ios --profile production"
+    "build:ios:prod": "eas build -p ios --profile production",
+    "update:preview": "eas update --channel preview --message",
+    "update:prod": "eas update --channel production --message"
   },
   "private": true,
   "devDependencies": {

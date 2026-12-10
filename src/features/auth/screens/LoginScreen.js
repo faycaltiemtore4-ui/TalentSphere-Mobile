@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../../hooks/useAuth';
@@ -74,6 +75,13 @@ export default function LoginScreen({ onShowOnboarding }) {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={s.card}>
+        <View style={{ alignItems: 'center', marginBottom: 12 }}>
+          <Image
+            source={require('../../../../assets/icon.png')}
+            style={{ width: 64, height: 64, borderRadius: 16 }}
+            resizeMode="cover"
+          />
+        </View>
         <Text style={s.title}>TalentSphere</Text>
         <Text style={s.subtitle}>Connexion à votre espace</Text>
 

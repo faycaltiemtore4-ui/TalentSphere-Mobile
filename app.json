@@ -1,11 +1,17 @@
 {
   "expo": {
-    "name": "TalentSphere-Mobile",
+    "name": "TalentSphere",
     "slug": "TalentSphere-Mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/cceee708-e160-46d9-93a4-5bd37f419fa3"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.faycalapps.talentsphere",
@@ -24,7 +30,7 @@
         "POST_NOTIFICATIONS"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#F0F6FF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -52,7 +58,9 @@
         "expo-notifications",
         {
           "defaultChannel": "attendance-alerts-v2",
-          "sounds": ["./assets/attendance_alert.wav"]
+          "sounds": [
+            "./assets/attendance_alert.wav"
+          ]
         }
       ],
       "expo-font",

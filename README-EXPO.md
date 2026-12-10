@@ -1,19 +1,48 @@
-# TalentSphere-Mobile — Fichiers React Native / Expo (Étapes 5 à 13)
+# TalentSphere — Application Mobile Expo & Builds EAS
 
-Ce dossier contient tous les nouveaux écrans et services convertis en **React Native / Expo** prêts à être copiés dans votre dépôt `TalentSphere-Mobile/src/`.
+Ce dossier contient l'application React Native / Expo prête à être compilée avec **EAS Build** et mise à jour à distance avec **EAS Update**.
 
-## 1. Dépendances Expo à installer dans votre projet local
+## 1. Prérequis (à faire une seule fois)
 
 ```bash
-npx expo install expo-print expo-sharing expo-file-system expo-clipboard expo-camera expo-location expo-document-picker
-npm install xlsx
+npm install
+npm install -g eas-cli
+eas login
 ```
 
-## 2. Copier les fichiers
+## 2. Générer l'application installable (EAS Build)
 
-Copiez le contenu de `expo-mobile/src/` dans votre dossier `src/` local (en remplaçant les fichiers existants).
+- **Android (`.apk` installable directement sur téléphone)** :
+  ```bash
+  npm run build:android:apk
+  ```
+- **Android (`.aab` pour Google Play Store)** :
+  ```bash
+  npm run build:android:aab
+  ```
+- **iOS (distribution interne / testeurs enregistrés)** :
+  ```bash
+  eas device:create
+  npm run build:ios:preview
+  ```
+- **iOS (TestFlight / App Store)** :
+  ```bash
+  npm run build:ios:prod
+  ```
 
-## 3. Lancer sur votre téléphone
+## 3. Pousser une mise à jour à distance (sans refaire d'APK)
+
+- **Sur les APK de test (`preview`)** :
+  ```bash
+  npm run update:preview "Description de la mise a jour"
+  ```
+- **En production (`production`)** :
+  ```bash
+  npm run update:prod "Description de la mise a jour"
+  ```
+*(Note : si vous modifiez le nom, l'icône ou ajoutez un module natif dans `app.json`, relancez un `eas build`.)*
+
+## 4. Lancer en développement local
 
 ```bash
 npx expo start --clear
