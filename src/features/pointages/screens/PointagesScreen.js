@@ -354,7 +354,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
         </TouchableOpacity>
         {isSuperAdmin && !!entrepriseId && (
           <TouchableOpacity
-            style={[s.exportBtn, { borderColor: colors.danger, backgroundColor: '#fef2f2' }]}
+            style={[s.exportBtn, { borderColor: colors.danger, backgroundColor: colors.dangerSoft }]}
             onPress={() => {
               setResetConfirmText('');
               setResetTarget('');
@@ -365,7 +365,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
             }}
           >
             <Ionicons name="refresh-outline" size={16} color={colors.danger} />
-            <Text style={[s.exportText, { color: colors.danger }]}>Réinitialiser (Tests)</Text>
+            <Text style={[s.exportText, { color: colors.dangerText }]}>Réinitialiser (Tests)</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -373,6 +373,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
       <TextInput
         style={s.input}
         placeholder="Rechercher un employé, une pointeuse..."
+        placeholderTextColor={colors.textMuted}
         value={search}
         onChangeText={(t) => {
           setSearch(t);
@@ -383,6 +384,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
       <TextInput
         style={s.input}
         placeholder="Filtrer par date (AAAA-MM-JJ)"
+        placeholderTextColor={colors.textMuted}
         value={dateFilter}
         onChangeText={(t) => {
           setDateFilter(t);
@@ -407,7 +409,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
           ].map(([k, lbl]) => (
             <TouchableOpacity
               key={k || 'all-m'}
-              style={[s.chip, methodeFilter === k && { backgroundColor: '#0D9488', borderColor: '#0D9488' }]}
+              style={[s.chip, methodeFilter === k && { backgroundColor: colors.teal, borderColor: colors.teal }]}
               onPress={() => {
                 setMethodeFilter(k);
                 setPage(1);
@@ -522,7 +524,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
                 onPress={() => setPage((p) => Math.max(1, p - 1))}
                 style={[s.pageBtn, safePage <= 1 && { opacity: 0.4 }]}
               >
-                <Text>← Précédent</Text>
+                <Text style={s.chipText}>← Précédent</Text>
               </TouchableOpacity>
               <Text style={s.muted}>
                 Page {safePage} / {totalPages}
@@ -532,7 +534,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
                 onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
                 style={[s.pageBtn, safePage >= totalPages && { opacity: 0.4 }]}
               >
-                <Text>Suivant →</Text>
+                <Text style={s.chipText}>Suivant →</Text>
               </TouchableOpacity>
             </View>
           ) : null
@@ -645,6 +647,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
                   <TextInput
                     style={s.input}
                     placeholder="Date début (AAAA-MM-JJ)"
+                    placeholderTextColor={colors.textMuted}
                     value={resetDepuisDate}
                     onChangeText={setResetDepuisDate}
                   />
@@ -668,15 +671,30 @@ export default function PointagesScreen({ defaultMethode = '' }) {
 
                 <View style={s.switchRow}>
                   <Text style={s.switchLabel}>Effacer les présences calculées / justifications</Text>
-                  <Switch value={resetIncludePresences} onValueChange={setResetIncludePresences} />
+                  <Switch
+                    value={resetIncludePresences}
+                    onValueChange={setResetIncludePresences}
+                    trackColor={{ false: colors.border, true: colors.primary }}
+                    thumbColor={colors.card}
+                  />
                 </View>
                 <View style={s.switchRow}>
                   <Text style={s.switchLabel}>Effacer les rejets / empreintes inconnues</Text>
-                  <Switch value={resetIncludeLogs} onValueChange={setResetIncludeLogs} />
+                  <Switch
+                    value={resetIncludeLogs}
+                    onValueChange={setResetIncludeLogs}
+                    trackColor={{ false: colors.border, true: colors.primary }}
+                    thumbColor={colors.card}
+                  />
                 </View>
                 <View style={s.switchRow}>
                   <Text style={s.switchLabel}>Effacer les tâches locales de test</Text>
-                  <Switch value={resetIncludeTasks} onValueChange={setResetIncludeTasks} />
+                  <Switch
+                    value={resetIncludeTasks}
+                    onValueChange={setResetIncludeTasks}
+                    trackColor={{ false: colors.border, true: colors.primary }}
+                    thumbColor={colors.card}
+                  />
                 </View>
 
                 <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textMuted, marginTop: 8, marginBottom: 4 }}>
@@ -685,6 +703,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
                 <TextInput
                   style={s.input}
                   placeholder="REINITIALISER"
+                  placeholderTextColor={colors.textMuted}
                   autoCapitalize="characters"
                   value={resetConfirmText}
                   onChangeText={setResetConfirmText}
@@ -701,7 +720,7 @@ export default function PointagesScreen({ defaultMethode = '' }) {
                       resetConfirmText.trim().toUpperCase() === 'REINITIALISER' &&
                       (Boolean(resetTarget) || entPointeuses.length === 0)
                         ? colors.danger
-                        : '#CBD5E1',
+                        : colors.border,
                     marginTop: 4,
                   }}
                   onPress={() => {
@@ -757,6 +776,7 @@ const makeSForTheme = () => StyleSheet.create({
   exportText: { fontWeight: '600', color: colors.text, fontSize: 13 },
   input: {
     backgroundColor: colors.card,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -791,7 +811,7 @@ const makeSForTheme = () => StyleSheet.create({
     padding: 20,
     paddingBottom: Platform.OS === 'android' ? 28 : 20,
   },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: '#1a237e', marginBottom: 12 },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: colors.primary, marginBottom: 12 },
   detailLine: { fontSize: 14, color: colors.text, marginBottom: 6 },
   switchRow: {
     flexDirection: 'row',
@@ -805,20 +825,20 @@ const makeSForTheme = () => StyleSheet.create({
   warnNoticeBox: {
     padding: 10,
     borderRadius: 8,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: colors.warningSoft,
     borderWidth: 1,
-    borderColor: '#F59E0B',
+    borderColor: colors.warningBorder,
     marginBottom: 10,
   },
-  warnNoticeText: { fontSize: 12, color: '#92400E', lineHeight: 17 },
+  warnNoticeText: { fontSize: 12, color: colors.warningText, lineHeight: 17 },
   safeNoticeBox: {
     padding: 10,
     borderRadius: 8,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: colors.successSoft,
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: colors.successBorder,
     marginBottom: 10,
   },
-  safeNoticeText: { fontSize: 12, color: '#166534', lineHeight: 17, fontWeight: '600' },
+  safeNoticeText: { fontSize: 12, color: colors.successText, lineHeight: 17, fontWeight: '600' },
 });
 let s = makeSForTheme();

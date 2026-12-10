@@ -14,7 +14,7 @@ import { colors } from '../../../theme/colors';
 import { spacing, radius } from '../../../theme/spacing';
 import { useThemeStyles } from '../../../theme/useThemeStyles';
 
-const SLIDES = [
+const getSlides = () => [
   {
     id: 'platform',
     badge: 'Première installation',
@@ -23,7 +23,7 @@ const SLIDES = [
     subtitle:
       'Votre plateforme centralisée pour le pointage multi-sites, le déploiement des terminaux et le suivi des présences en temps réel.',
     accent: colors.primary,
-    accentSoft: '#EFF6FF',
+    accentSoft: colors.accentSurface,
     icon: 'shield-checkmark-outline',
     highlights: [
       {
@@ -50,8 +50,8 @@ const SLIDES = [
     title: 'Déployez et maintenez le matériel',
     subtitle:
       'Un assistant guidé pas à pas pour installer les pointeuses biométriques et lecteurs RFID sur chaque site client.',
-    accent: '#0284C7',
-    accentSoft: '#E0F2FE',
+    accent: colors.info,
+    accentSoft: colors.infoSoft,
     icon: 'construct-outline',
     highlights: [
       {
@@ -78,8 +78,8 @@ const SLIDES = [
     title: 'Pilotez vos équipes et vos présences',
     subtitle:
       'Configurez vos sites, enrôlez vos collaborateurs et exploitez des feuilles de présence fiables au quotidien.',
-    accent: '#7C3AED',
-    accentSoft: '#F5F3FF',
+    accent: colors.violet,
+    accentSoft: colors.violetSoft,
     icon: 'business-outline',
     highlights: [
       {
@@ -106,8 +106,8 @@ const SLIDES = [
     title: 'Pointez simplement depuis votre poste',
     subtitle:
       'Un parcours épuré pour enregistrer vos entrées et sorties en toute sécurité, même lorsque le réseau est faible.',
-    accent: '#0D9488',
-    accentSoft: '#F0FDFA',
+    accent: colors.teal,
+    accentSoft: colors.tealSoft,
     icon: 'phone-portrait-outline',
     highlights: [
       {
@@ -132,9 +132,10 @@ const SLIDES = [
 export default function OnboardingScreen({ onFinish }) {
   s = useThemeStyles(makeSForTheme);
 
+  const slides = getSlides();
   const [step, setStep] = useState(0);
-  const current = SLIDES[step];
-  const isLast = step === SLIDES.length - 1;
+  const current = slides[step];
+  const isLast = step === slides.length - 1;
   const androidTopInset =
     Platform.OS === 'android' ? Math.max(StatusBar.currentHeight || 0, 24) : 0;
 
@@ -148,7 +149,7 @@ export default function OnboardingScreen({ onFinish }) {
           <View>
             <Text style={s.brandName}>TalentSphere</Text>
             <Text style={s.stepCounter}>
-              Étape {step + 1} sur {SLIDES.length}
+              Étape {step + 1} sur {slides.length}
             </Text>
           </View>
         </View>
@@ -163,7 +164,7 @@ export default function OnboardingScreen({ onFinish }) {
         style={{ maxHeight: 42, flexGrow: 0 }}
         contentContainerStyle={s.tabRow}
       >
-        {SLIDES.map((sl, idx) => {
+        {slides.map((sl, idx) => {
           const active = step === idx;
           return (
             <TouchableOpacity
@@ -209,7 +210,7 @@ export default function OnboardingScreen({ onFinish }) {
 
       <View style={s.footer}>
         <View style={s.dotsRow}>
-          {SLIDES.map((sl, idx) => (
+          {slides.map((sl, idx) => (
             <TouchableOpacity
               key={sl.id}
               onPress={() => setStep(idx)}
@@ -217,7 +218,7 @@ export default function OnboardingScreen({ onFinish }) {
                 s.dot,
                 {
                   width: step === idx ? 22 : 8,
-                  backgroundColor: step === idx ? current.accent : '#CBD5E1',
+                  backgroundColor: step === idx ? current.accent : colors.border,
                 },
               ]}
             />
@@ -238,7 +239,7 @@ export default function OnboardingScreen({ onFinish }) {
             style={[s.nextBtn, { backgroundColor: current.accent }]}
             onPress={() => {
               if (isLast) onFinish();
-              else setStep((prev) => Math.min(SLIDES.length - 1, prev + 1));
+              else setStep((prev) => Math.min(slides.length - 1, prev + 1));
             }}
           >
             <Text style={s.nextText}>
@@ -303,7 +304,7 @@ const makeSForTheme = () => StyleSheet.create({
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
   badgeText: { fontSize: 11.5, fontWeight: '700', textTransform: 'uppercase' },
   title: { fontSize: 22, fontWeight: '800', color: colors.text, marginBottom: 6 },
-  subtitle: { fontSize: 13.5, lineHeight: 20, color: '#334155' },
+  subtitle: { fontSize: 13.5, lineHeight: 20, color: colors.textMuted },
   list: { gap: 10 },
   itemCard: {
     flexDirection: 'row',

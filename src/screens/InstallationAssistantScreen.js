@@ -234,7 +234,7 @@ export default function InstallationAssistantScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#1a237e" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -406,12 +406,14 @@ export default function InstallationAssistantScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 placeholder="Nom du site *"
+                placeholderTextColor={colors.textMuted}
                 value={nomSite}
                 onChangeText={setNomSite}
               />
               <TextInput
                 style={styles.input}
                 placeholder="Adresse"
+                placeholderTextColor={colors.textMuted}
                 value={adresseSite}
                 onChangeText={setAdresseSite}
               />
@@ -456,6 +458,7 @@ export default function InstallationAssistantScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 placeholder="Nom du département *"
+                placeholderTextColor={colors.textMuted}
                 value={nomDept}
                 onChangeText={setNomDept}
               />
@@ -485,8 +488,8 @@ export default function InstallationAssistantScreen({ route, navigation }) {
 }
 
 const makeStylesForTheme = () => StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f5f5f5", padding: 20 },
-  center: { flex: 1, justifyContent: "center", alignItems: "center" },
+  container: { flex: 1, backgroundColor: colors.background, padding: 20 },
+  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.background },
   breadcrumb: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -498,58 +501,58 @@ const makeStylesForTheme = () => StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#ddd",
+    backgroundColor: colors.border,
     justifyContent: "center",
     alignItems: "center",
   },
-  stepCircleActive: { backgroundColor: "#1a237e" },
+  stepCircleActive: { backgroundColor: colors.primary },
   stepText: { color: colors.textMuted, fontWeight: "bold" },
   stepTextActive: { color: "#fff" },
-  title: { fontSize: 22, fontWeight: "bold", color: "#1a237e", marginBottom: 12 },
-  hintSub: { fontSize: 13, color: "#666", marginBottom: 12 },
+  title: { fontSize: 22, fontWeight: "bold", color: colors.primary, marginBottom: 12 },
+  hintSub: { fontSize: 13, color: colors.textMuted, marginBottom: 12 },
   card: {
     backgroundColor: colors.card,
     padding: 15,
     borderRadius: 8,
     marginBottom: 8,
     borderWidth: 2,
-    borderColor: "transparent",
+    borderColor: colors.border,
   },
-  cardSelected: { borderColor: "#1a237e" },
+  cardSelected: { borderColor: colors.primary, backgroundColor: colors.accentSurface },
   cardTitle: { fontSize: 16, fontWeight: "600", color: colors.text },
   cardSubtitle: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
   backButton: { marginBottom: 10 },
-  backText: { fontSize: 16, color: "#1a237e", fontWeight: "bold" },
+  backText: { fontSize: 16, color: colors.primary, fontWeight: "bold" },
   addButton: {
-    backgroundColor: "#2e7d32",
+    backgroundColor: colors.success,
     padding: 15,
     borderRadius: 8,
     alignItems: "center",
     marginTop: 10,
   },
   addButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold", textAlign: "center" },
-  codeContainer: { backgroundColor: colors.card, padding: 20, borderRadius: 12 },
-  codeLabel: { fontSize: 14, color: "#666", marginBottom: 10 },
+  codeContainer: { backgroundColor: colors.card, padding: 20, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+  codeLabel: { fontSize: 14, color: colors.textMuted, marginBottom: 10 },
   codeValue: {
     fontSize: 26,
     fontWeight: "bold",
-    color: "#1a237e",
+    color: colors.primary,
     textAlign: "center",
     marginVertical: 15,
     letterSpacing: 1,
   },
   copyButton: {
-    backgroundColor: "#1a237e",
+    backgroundColor: colors.primary,
     padding: 15,
     borderRadius: 8,
     alignItems: "center",
   },
   copyButtonText: { color: "#fff", fontSize: 15, fontWeight: "bold", textAlign: "center" },
-  instructions: { marginTop: 20, backgroundColor: "#f5f5f5", padding: 15, borderRadius: 8 },
+  instructions: { marginTop: 20, backgroundColor: colors.surfaceMuted, padding: 15, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
   instructionsTitle: { fontSize: 16, fontWeight: "bold", color: colors.text, marginBottom: 10 },
   instructionsText: { fontSize: 14, color: colors.textMuted, lineHeight: 22 },
   doneButton: {
-    backgroundColor: "#2e7d32",
+    backgroundColor: colors.success,
     padding: 15,
     borderRadius: 8,
     alignItems: "center",
@@ -568,20 +571,21 @@ const makeStylesForTheme = () => StyleSheet.create({
   modalTitle: {
     fontSize: 22,
     fontWeight: "bold",
-    color: "#1a237e",
+    color: colors.primary,
     marginBottom: 20,
     textAlign: "center",
   },
   input: {
     backgroundColor: colors.surfaceMuted,
+    color: colors.text,
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#ddd",
+    borderColor: colors.border,
     marginBottom: 10,
   },
   saveButton: {
-    backgroundColor: "#1a237e",
+    backgroundColor: colors.primary,
     padding: 15,
     borderRadius: 8,
     alignItems: "center",
@@ -589,6 +593,6 @@ const makeStylesForTheme = () => StyleSheet.create({
   },
   saveButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
   cancelButton: { padding: 15, alignItems: "center" },
-  cancelButtonText: { color: "#d32f2f", fontSize: 16, fontWeight: "bold" },
+  cancelButtonText: { color: colors.danger, fontSize: 16, fontWeight: "bold" },
 });
 let styles = makeStylesForTheme();

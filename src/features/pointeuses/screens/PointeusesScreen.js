@@ -381,6 +381,7 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
             ? "Rechercher par nom, série, code d'appairage..."
             : 'Rechercher par nom, code BIOS, entreprise...'
         }
+        placeholderTextColor={colors.textMuted}
         value={search}
         onChangeText={setSearch}
       />
@@ -439,7 +440,7 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
           const weakWifi = p.rssi != null && Number(p.rssi) < -80;
           const pendingCount = Number(p.offline_pending || 0);
           const devIsRfid = isRfidDevice(p);
-          const accent = devIsRfid ? '#7C3AED' : colors.primary;
+          const accent = devIsRfid ? colors.violet : colors.primary;
           return (
             <TouchableOpacity onPress={() => openDetail(p)}>
               <Card>
@@ -534,14 +535,14 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                   </View>
                   {!!selected.pairing_code && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-                      <Text style={[s.diagText, { flex: 1, marginBottom: 0, color: '#7C3AED', fontWeight: '600' }]}>
+                      <Text style={[s.diagText, { flex: 1, marginBottom: 0, color: colors.violet, fontWeight: '600' }]}>
                         Appairage : {selected.pairing_code}
                       </Text>
                       <TouchableOpacity
-                        style={[s.copyChip, { borderColor: '#ddd6fe' }]}
+                        style={[s.copyChip, { borderColor: colors.violetBorder }]}
                         onPress={() => copyCode(selected.pairing_code, "Code d'appairage")}
                       >
-                        <Text style={[s.copyChipText, { color: '#7C3AED' }]}>Copier</Text>
+                        <Text style={[s.copyChipText, { color: colors.violet }]}>Copier</Text>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -572,6 +573,8 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                 <View style={s.renameRow}>
                   <TextInput
                     style={[s.input, { flex: 1, marginBottom: 0 }]}
+                    placeholder="Nom..."
+                    placeholderTextColor={colors.textMuted}
                     value={renameVal}
                     onChangeText={setRenameVal}
                   />
@@ -689,7 +692,7 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
 
                 {isSuperAdmin && (
                   <View style={{ marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border }}>
-                    <Text style={[s.label, { color: '#1a237e' }]}>
+                    <Text style={[s.label, { color: colors.primary }]}>
                       SAV & Commandes à distance (Super Admin)
                     </Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
@@ -712,13 +715,13 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                         disabled={commandMutation.isPending}
                         onPress={() => commandMutation.mutate({ id: selected.id, action: 'test_led' })}
                       >
-                        <Text style={[s.cmdBtnText, { color: '#0f766e' }]}>Test Bip/LED</Text>
+                        <Text style={[s.cmdBtnText, { color: colors.tealText }]}>Test Bip/LED</Text>
                       </TouchableOpacity>
                     </View>
 
                     {selectedIsRfid ? (
-                      <View style={[s.diagBox, { backgroundColor: '#f5f3ff', borderWidth: 1, borderColor: '#ddd6fe' }]}>
-                        <Text style={{ fontSize: 12, color: '#4c1d95', lineHeight: 18 }}>
+                      <View style={[s.diagBox, { backgroundColor: colors.violetSoft, borderWidth: 1, borderColor: colors.violetBorder }]}>
+                        <Text style={{ fontSize: 12, color: colors.violetText, lineHeight: 18 }}>
                           Lecteur RFID sans contact — les badges sont validés par UID auprès du serveur et rattachés aux employés du site d&apos;affectation.
                         </Text>
                       </View>
@@ -822,8 +825,8 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                     )}
 
                     {confirmAction === 'reset_bios' ? (
-                      <View style={[s.confirmBox, { borderColor: colors.warning, backgroundColor: '#fffbeb' }]}>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400e', marginBottom: 8 }}>
+                      <View style={[s.confirmBox, { borderColor: colors.warningBorder, backgroundColor: colors.warningSoft }]}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: colors.warningText, marginBottom: 8 }}>
                           {selectedIsRfid
                             ? 'Regénérer un nouveau code lecteur ? L’ancien code cessera de fonctionner.'
                             : 'Regénérer un nouveau code BIOS ? L’ancien code cessera de fonctionner.'}
@@ -845,8 +848,8 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                         </View>
                       </View>
                     ) : confirmAction === 'delete' ? (
-                      <View style={[s.confirmBox, { borderColor: colors.danger, backgroundColor: '#fef2f2' }]}>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#991b1b', marginBottom: 8 }}>
+                      <View style={[s.confirmBox, { borderColor: colors.dangerBorder, backgroundColor: colors.dangerSoft }]}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: colors.dangerText, marginBottom: 8 }}>
                           {selectedIsRfid
                             ? 'Supprimer / révoquer définitivement ce lecteur RFID ?'
                             : 'Supprimer / révoquer définitivement cette pointeuse ?'}
@@ -870,18 +873,18 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                     ) : (
                       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
                         <TouchableOpacity
-                          style={[s.confirmBtn, { borderWidth: 1, borderColor: colors.warning, backgroundColor: '#fffbeb' }]}
+                          style={[s.confirmBtn, { borderWidth: 1, borderColor: colors.warningBorder, backgroundColor: colors.warningSoft }]}
                           onPress={() => setConfirmAction('reset_bios')}
                         >
-                          <Text style={{ color: '#b45309', fontWeight: '700', fontSize: 12 }}>
+                          <Text style={{ color: colors.warningText, fontWeight: '700', fontSize: 12 }}>
                             {selectedIsRfid ? 'Regénérer code' : 'Regénérer BIOS'}
                           </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
-                          style={[s.confirmBtn, { borderWidth: 1, borderColor: colors.danger, backgroundColor: '#fef2f2' }]}
+                          style={[s.confirmBtn, { borderWidth: 1, borderColor: colors.dangerBorder, backgroundColor: colors.dangerSoft }]}
                           onPress={() => setConfirmAction('delete')}
                         >
-                          <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 12 }}>Révoquer / Supprimer</Text>
+                          <Text style={{ color: colors.dangerText, fontWeight: '700', fontSize: 12 }}>Révoquer / Supprimer</Text>
                         </TouchableOpacity>
                       </View>
                     )}
@@ -920,6 +923,7 @@ const makeSForTheme = () => StyleSheet.create({
   installBtnText: { color: '#fff', fontWeight: '600', fontSize: 13 },
   input: {
     backgroundColor: colors.card,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -957,7 +961,7 @@ const makeSForTheme = () => StyleSheet.create({
     maxHeight: '90%',
   },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: '#1a237e', flex: 1, minWidth: 0 },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: colors.primary, flex: 1, minWidth: 0 },
   diagBox: { backgroundColor: colors.background, padding: 12, borderRadius: radius.md, marginBottom: 14 },
   diagTitle: { fontWeight: '700', color: colors.text, marginBottom: 6 },
   diagText: { fontSize: 13, color: colors.textMuted, marginBottom: 2 },

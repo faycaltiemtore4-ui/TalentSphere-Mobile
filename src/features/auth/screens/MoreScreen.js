@@ -279,6 +279,7 @@ export default function MoreScreen({ onOpenNotifications, onReopenGuide }) {
             value={theme === 'dark'}
             onValueChange={(enabled) => setTheme(enabled ? 'dark' : 'light')}
             trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor={colors.card}
             accessibilityLabel="Activer le mode sombre"
           />
         </View>
@@ -423,6 +424,7 @@ export default function MoreScreen({ onOpenNotifications, onReopenGuide }) {
                   <TextInput
                     style={s.pwdInput}
                     placeholder="Ancien mot de passe *"
+                    placeholderTextColor={colors.textMuted}
                     secureTextEntry={!showOld}
                     value={oldPwd}
                     onChangeText={setOldPwd}
@@ -436,6 +438,7 @@ export default function MoreScreen({ onOpenNotifications, onReopenGuide }) {
                   <TextInput
                     style={s.pwdInput}
                     placeholder="Nouveau mot de passe * (8 caractères min.)"
+                    placeholderTextColor={colors.textMuted}
                     secureTextEntry={!showNew}
                     value={newPwd}
                     onChangeText={setNewPwd}
@@ -449,6 +452,7 @@ export default function MoreScreen({ onOpenNotifications, onReopenGuide }) {
                   <TextInput
                     style={s.pwdInput}
                     placeholder="Confirmer le nouveau mot de passe *"
+                    placeholderTextColor={colors.textMuted}
                     secureTextEntry={!showConfirm}
                     value={confirmPwd}
                     onChangeText={setConfirmPwd}
@@ -459,10 +463,10 @@ export default function MoreScreen({ onOpenNotifications, onReopenGuide }) {
                 </View>
 
                 <View style={s.checksRow}>
-                  <Text style={[s.checkText, pwdLenOk && { color: '#059669' }]}>
+                  <Text style={[s.checkText, pwdLenOk && { color: colors.successText }]}>
                     ✓ 8 caractères min.
                   </Text>
-                  <Text style={[s.checkText, pwdMatchOk && { color: '#059669' }]}>
+                  <Text style={[s.checkText, pwdMatchOk && { color: colors.successText }]}>
                     ✓ Correspondance
                   </Text>
                 </View>
@@ -560,7 +564,7 @@ const makeSForTheme = () => StyleSheet.create({
     paddingBottom: Platform.OS === 'android' ? 28 : 20,
     maxHeight: '90%',
   },
-  modalTitle: { fontSize: 19, fontWeight: '700', color: '#1a237e', marginBottom: 14, textAlign: 'center' },
+  modalTitle: { fontSize: 19, fontWeight: '700', color: colors.primary, marginBottom: 14, textAlign: 'center' },
   pwdWrap: {
     flexDirection: 'row',
     alignItems: 'center',

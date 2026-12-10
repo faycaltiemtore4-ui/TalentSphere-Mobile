@@ -479,7 +479,7 @@ export default function SuperAdminDashboard({ onNavigateSpace, onInstallTerminal
         </Can>
         <Can rule={ACCESS.genererBios}>
           <TouchableOpacity
-            style={[s.actionBtn, { backgroundColor: '#2e7d32' }]}
+            style={[s.actionBtn, { backgroundColor: colors.success }]}
             onPress={onInstallTerminal}
           >
             <Text style={s.actionBtnTextWhite}>Assistant BIOS</Text>
@@ -644,13 +644,13 @@ const makeSForTheme = () => StyleSheet.create({
     gap: 8,
     padding: 10,
     borderRadius: 8,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.dangerSoft,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: colors.dangerBorder,
   },
-  alertBoxDangerTitle: { fontSize: 12, fontWeight: '700', color: '#991B1B' },
-  alertBoxDangerSub: { fontSize: 11, color: '#7F1D1D', marginTop: 2 },
-  alertActionDanger: { fontSize: 11, fontWeight: '700', color: '#DC2626', flexShrink: 0 },
+  alertBoxDangerTitle: { fontSize: 12, fontWeight: '700', color: colors.dangerText },
+  alertBoxDangerSub: { fontSize: 11, color: colors.dangerText, marginTop: 2 },
+  alertActionDanger: { fontSize: 11, fontWeight: '700', color: colors.danger, flexShrink: 0 },
   alertBoxWarn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -658,13 +658,13 @@ const makeSForTheme = () => StyleSheet.create({
     gap: 8,
     padding: 10,
     borderRadius: 8,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: colors.warningSoft,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: colors.warningBorder,
   },
-  alertBoxWarnTitle: { fontSize: 12, fontWeight: '700', color: '#92400E' },
-  alertBoxWarnSub: { fontSize: 11, color: '#92400E', marginTop: 2 },
-  alertActionWarn: { fontSize: 11, fontWeight: '700', color: '#D97706', flexShrink: 0 },
+  alertBoxWarnTitle: { fontSize: 12, fontWeight: '700', color: colors.warningText },
+  alertBoxWarnSub: { fontSize: 11, color: colors.warningText, marginTop: 2 },
+  alertActionWarn: { fontSize: 11, fontWeight: '700', color: colors.warning, flexShrink: 0 },
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: spacing.sm },
   actionBtn: {
     flex: 1,

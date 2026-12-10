@@ -1,6 +1,7 @@
 import { ROLES } from '../config/roles';
 import { PERMISSIONS, NIVEAU } from '../config/permissions';
 import { isAllowed } from '../config/access';
+import { colors } from '../theme/colors';
 
 export const NOTIF_NATURES = {
   pointage: { label: 'Pointage', defaultTone: 'success' },
@@ -20,57 +21,69 @@ export const NOTIF_NATURES = {
   systeme: { label: 'Notification', defaultTone: 'info' },
 };
 
+export function getToneStyle(tone = 'info') {
+  const stylesByTone = {
+    success: {
+      label: 'Succès',
+      bg: colors.successSoft,
+      border: colors.successBorder,
+      accent: colors.success,
+      text: colors.successText,
+      subText: colors.successText,
+      pillBg: colors.successSoft,
+      pillText: colors.successText,
+    },
+    error: {
+      label: 'Échec',
+      bg: colors.dangerSoft,
+      border: colors.dangerBorder,
+      accent: colors.danger,
+      text: colors.dangerText,
+      subText: colors.dangerText,
+      pillBg: colors.dangerSoft,
+      pillText: colors.dangerText,
+    },
+    warning: {
+      label: 'Alerte',
+      bg: colors.warningSoft,
+      border: colors.warningBorder,
+      accent: colors.warning,
+      text: colors.warningText,
+      subText: colors.warningText,
+      pillBg: colors.warningSoft,
+      pillText: colors.warningText,
+    },
+    info: {
+      label: 'Info',
+      bg: colors.infoSoft,
+      border: colors.infoBorder,
+      accent: colors.primary,
+      text: colors.infoText,
+      subText: colors.infoText,
+      pillBg: colors.infoSoft,
+      pillText: colors.infoText,
+    },
+  };
+  return stylesByTone[tone] || stylesByTone.info;
+}
+
 export const TONE_STYLES = {
-  success: {
-    label: 'Succès',
-    bg: '#ECFDF5',
-    border: '#10B981',
-    accent: '#059669',
-    text: '#065F46',
-    subText: '#047857',
-    pillBg: '#D1FAE5',
-    pillText: '#065F46',
-  },
-  error: {
-    label: 'Échec',
-    bg: '#FEF2F2',
-    border: '#EF4444',
-    accent: '#DC2626',
-    text: '#991B1B',
-    subText: '#B91C1C',
-    pillBg: '#FEE2E2',
-    pillText: '#991B1B',
-  },
-  warning: {
-    label: 'Alerte',
-    bg: '#FFFBEB',
-    border: '#F59E0B',
-    accent: '#D97706',
-    text: '#92400E',
-    subText: '#B45309',
-    pillBg: '#FEF3C7',
-    pillText: '#92400E',
-  },
-  info: {
-    label: 'Info',
-    bg: '#EFF6FF',
-    border: '#3B82F6',
-    accent: '#1E6FEB',
-    text: '#1E3A8A',
-    subText: '#1D4ED8',
-    pillBg: '#DBEAFE',
-    pillText: '#1E40AF',
-  },
+  get success() { return getToneStyle('success'); },
+  get error() { return getToneStyle('error'); },
+  get warning() { return getToneStyle('warning'); },
+  get info() { return getToneStyle('info'); },
 };
 
 export function getNotificationMeta(nature = 'systeme', tone) {
   const nat = NOTIF_NATURES[nature] || NOTIF_NATURES.systeme;
-  const resolvedTone = TONE_STYLES[tone] ? tone : nat.defaultTone || 'info';
+  const resolvedTone = ['success', 'error', 'warning', 'info'].includes(tone)
+    ? tone
+    : nat.defaultTone || 'info';
   return {
     nature: NOTIF_NATURES[nature] ? nature : 'systeme',
     natureLabel: nat.label,
     tone: resolvedTone,
-    palette: TONE_STYLES[resolvedTone],
+    palette: getToneStyle(resolvedTone),
   };
 }
 

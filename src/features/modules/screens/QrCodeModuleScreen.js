@@ -162,6 +162,8 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
   const { user } = useAuth();
   const { width } = useWindowDimensions();
   const siteQrSize = width < 380 ? 104 : 120;
+  const isEmployee = user?.role === ROLES.EMPLOYE;
+  const employeeSelfId = user?.employe_id ?? user?.employee_id ?? null;
   const isGlobal = [ROLES.SUPERADMIN, ROLES.TECHNICIEN].includes(user?.role);
   const { selectedSiteId, selectedDeptId, setSelectedSiteId } = useScope();
 
@@ -197,6 +199,10 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
         !targetEntId ||
         String(enrolledInfo.entreprise_id) === String(targetEntId))
   );
+  const resolvedEmployeId =
+    (enrolledMatchesEnt && enrolledInfo?.employe_id) ||
+    (isEmployee ? employeeSelfId : null) ||
+    undefined;
 
   useEffect(() => {
     getOrCreateDeviceId().then(setDeviceId);
@@ -215,16 +221,14 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
   });
 
   const recentClocksQuery = useQuery({
-    queryKey: ['qr-recent-clocks', targetEntId, enrolledMatchesEnt ? enrolledInfo?.employe_id : 'all'],
+    queryKey: ['qr-recent-clocks', targetEntId, resolvedEmployeId || 'all'],
     queryFn: async () => {
       try {
         const res = await pointagesApi.list({
           methode: 'qrcode',
           limit: 10,
           ...(targetEntId ? { entreprise_id: targetEntId } : {}),
-          ...(enrolledMatchesEnt && enrolledInfo?.employe_id
-            ? { employe_id: enrolledInfo.employe_id }
-            : {}),
+          ...(resolvedEmployeId ? { employe_id: resolvedEmployeId } : {}),
         });
         return res.items || [];
       } catch {
@@ -569,7 +573,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
     }
     clockMutation.mutate({
       site_id: matchedSite.id,
-      employe_id: enrolledMatchesEnt ? enrolledInfo?.employe_id : undefined,
+      employe_id: resolvedEmployeId,
       qr_token: scannedQrValue.trim() || buildSiteQrPayload(matchedSite),
       device_id: deviceId,
       latitude: Number(lat),
@@ -611,7 +615,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
         <RefreshControl refreshing={sitesQuery.isRefetching} onRefresh={sitesQuery.refetch} />
       }
     >
-      {subscribedEnts.length > 0 && (
+      {subscribedEnts.length > 0 && !isEmployee && (
         <ModuleScopeBar
           entreprises={subscribedEnts}
           allowAllEnts={false}
@@ -647,13 +651,13 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
                         />
                       </View>
                       {!hasGps && (
-                        <Text style={{ fontSize: 11, color: '#92400E', marginTop: 4 }}>
+                        <Text style={{ fontSize: 11, color: colors.warningText, marginTop: 4 }}>
                           Configurez le GPS dans Organisation &gt; Sites pour verrouiller sur zone.
                         </Text>
                       )}
                       <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                         <TouchableOpacity
-                          style={[s.copyBtn, { marginTop: 0, backgroundColor: '#0D9488', borderColor: '#0D9488' }]}
+                          style={[s.copyBtn, { marginTop: 0, backgroundColor: colors.teal, borderColor: colors.teal }]}
                           onPress={() =>
                             exportSitePosterPdfMobile({
                               entrepriseNom: selectedEntObj?.nom || '',
@@ -707,8 +711,8 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
             </View>
 
             {enrolledInfo && !enrolledMatchesEnt ? (
-              <View style={[s.infoBox, { backgroundColor: '#FEF3C7' }]}>
-                <Text style={[s.infoText, { color: '#92400E' }]}>
+              <View style={[s.infoBox, { backgroundColor: colors.warningSoft, borderWidth: 1, borderColor: colors.warningBorder }]}>
+                <Text style={[s.infoText, { color: colors.warningText }]}>
                   Entreprise différente : ce téléphone est inscrit sur une autre entreprise. Scannez un QR Code d&apos;inscription de cette entreprise.
                 </Text>
               </View>
@@ -722,17 +726,23 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
                   <Text style={s.unlinkText}>Délier</Text>
                 </TouchableOpacity>
               </View>
+            ) : isEmployee ? (
+              <View style={[s.infoBox, { backgroundColor: colors.infoSoft, borderWidth: 1, borderColor: colors.infoBorder }]}>
+                <Text style={[s.infoText, { color: colors.infoText }]}>
+                  Session employé active : {[user?.employe_prenom, user?.employe_nom].filter(Boolean).join(' ') || user?.email}. Scannez le QR Code du site pour enregistrer votre pointage.
+                </Text>
+              </View>
             ) : (
-              <View style={[s.infoBox, { backgroundColor: '#FEF3C7' }]}>
-                <Text style={[s.infoText, { color: '#92400E' }]}>
+              <View style={[s.infoBox, { backgroundColor: colors.warningSoft, borderWidth: 1, borderColor: colors.warningBorder }]}>
+                <Text style={[s.infoText, { color: colors.warningText }]}>
                   Téléphone non inscrit : scannez d&apos;abord votre QR Code personnel fourni par les RH avant de pointer.
                 </Text>
               </View>
             )}
 
-            {(!enrolledInfo || !enrolledMatchesEnt) && (
+            {(!enrolledInfo || !enrolledMatchesEnt) && !isEmployee && (
               <TouchableOpacity
-                style={[s.scanBtn, { backgroundColor: '#0284C7', marginBottom: 8 }]}
+                style={[s.scanBtn, { backgroundColor: colors.primary, marginBottom: 8 }]}
                 onPress={() => {
                   setScannerMode('enroll');
                   setScannerOpen(true);
@@ -744,7 +754,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
             )}
 
             <TouchableOpacity
-              style={[s.scanBtn, { backgroundColor: '#0D9488', marginBottom: 14 }]}
+              style={[s.scanBtn, { backgroundColor: colors.teal, marginBottom: 14 }]}
               onPress={() => {
                 setScannerMode(enrolledInfo ? 'clock' : 'auto');
                 setScannerOpen(true);
@@ -767,7 +777,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
                 Position GPS{gpsAccuracy !== null ? ` (±${gpsAccuracy}m)` : ''}
               </Text>
               <TouchableOpacity onPress={handleCaptureGps} disabled={geoLoading}>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0D9488' }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.teal }}>
                   {geoLoading ? 'Localisation...' : 'Détecter mon GPS'}
                 </Text>
               </TouchableOpacity>
@@ -776,6 +786,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
             <TextInput
               style={s.input}
               placeholder="Latitude GPS"
+              placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
               value={lat}
               onChangeText={setLat}
@@ -783,6 +794,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
             <TextInput
               style={s.input}
               placeholder="Longitude GPS"
+              placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
               value={lng}
               onChangeText={setLng}
@@ -811,7 +823,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
                   key={k}
                   style={[
                     s.typeBtn,
-                    typePointage === k && { backgroundColor: '#0D9488', borderColor: '#0D9488' },
+                    typePointage === k && { backgroundColor: colors.teal, borderColor: colors.teal },
                   ]}
                   onPress={() => setTypePointage(k)}
                 >
@@ -861,6 +873,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
                 <TextInput
                   style={s.input}
                   placeholder="Coller code QR (TSEMP|... ou TSQR|...)"
+                  placeholderTextColor={colors.textMuted}
                   value={scannedQrValue}
                   onChangeText={setScannedQrValue}
                 />
@@ -869,13 +882,13 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
           </Card>
 
           {offlineQueue.length > 0 && (
-            <Card style={{ backgroundColor: '#fffbeb', borderColor: '#fde68a', borderWidth: 1 }}>
+            <Card style={{ backgroundColor: colors.warningSoft, borderColor: colors.warningBorder, borderWidth: 1 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#92400E' }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.warningText }}>
                     {offlineQueue.length} pointage(s) QR en attente hors ligne
                   </Text>
-                  <Text style={{ fontSize: 11.5, color: '#B45309', marginTop: 2 }}>
+                  <Text style={{ fontSize: 11.5, color: colors.warningText, marginTop: 2 }}>
                     Dernier : {offlineQueue[offlineQueue.length - 1]?.site_nom || 'Site'} ·{' '}
                     {formatClockTime(offlineQueue[offlineQueue.length - 1]?.queued_at)}
                   </Text>
@@ -885,7 +898,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 5,
-                    backgroundColor: '#D97706',
+                    backgroundColor: colors.warning,
                     paddingHorizontal: 12,
                     paddingVertical: 8,
                     borderRadius: radius.sm,
@@ -904,7 +917,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
 
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <Ionicons name="time-outline" size={16} color="#0D9488" />
+              <Ionicons name="time-outline" size={16} color={colors.teal} />
               <Text style={[s.title, { fontSize: 14.5 }]}>Derniers pointages QR</Text>
             </View>
             {recentClocksQuery.isLoading ? (
@@ -1039,6 +1052,7 @@ function EmployeeMobileEnrollSection({
       <TextInput
         style={s.input}
         placeholder="Rechercher par nom, matricule ou poste..."
+        placeholderTextColor={colors.textMuted}
         value={empSearch}
         onChangeText={setEmpSearch}
       />
@@ -1073,7 +1087,7 @@ function EmployeeMobileEnrollSection({
           return (
             <Card
               key={emp.id}
-              style={isSelected ? { borderWidth: 2, borderColor: '#0D9488' } : null}
+              style={isSelected ? { borderWidth: 2, borderColor: colors.teal } : null}
             >
               <TouchableOpacity onPress={() => setSelectedEmp(isSelected ? null : emp)}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -1100,14 +1114,14 @@ function EmployeeMobileEnrollSection({
                   <View style={s.qrRow}>
                     <QrMatrixMobile value={empQrPayload} targetSize={empQrSize} />
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0D9488' }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.teal }}>
                         QR Code personnel à scanner
                       </Text>
                       <Text style={s.muted}>
                         L&apos;employé scanne ce QR Code avec son smartphone pour s&apos;inscrire.
                       </Text>
                       {isBound && (
-                        <Text style={{ fontSize: 11, color: '#166534', marginTop: 4 }} selectable>
+                        <Text style={{ fontSize: 11, color: colors.successText, marginTop: 4 }} selectable>
                           Appareil lié : {emp.mobile_device_id || emp.device_id}
                         </Text>
                       )}
@@ -1126,11 +1140,11 @@ function EmployeeMobileEnrollSection({
                     </TouchableOpacity>
                     {isBound && (
                       <TouchableOpacity
-                        style={[s.copyBtn, { marginTop: 0, borderColor: colors.danger, backgroundColor: '#FEF2F2' }]}
+                        style={[s.copyBtn, { marginTop: 0, borderColor: colors.dangerBorder, backgroundColor: colors.dangerSoft }]}
                         onPress={() => confirmUnlinkEmp(emp)}
                       >
-                        <Ionicons name="unlink-outline" size={14} color={colors.danger} />
-                        <Text style={[s.copyText, { color: colors.danger }]}>Délier</Text>
+                        <Ionicons name="unlink-outline" size={14} color={colors.dangerText} />
+                        <Text style={[s.copyText, { color: colors.dangerText }]}>Délier</Text>
                       </TouchableOpacity>
                     )}
                     <View style={{ flex: 1, minWidth: 168 }}>
@@ -1178,7 +1192,7 @@ const makeSForTheme = () => StyleSheet.create({
     borderColor: colors.border,
     marginRight: 6,
   },
-  chipActive: { backgroundColor: '#0D9488', borderColor: '#0D9488' },
+  chipActive: { backgroundColor: colors.teal, borderColor: colors.teal },
   chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
   chipTextActive: { color: '#fff' },
   qrRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
@@ -1211,7 +1225,9 @@ const makeSForTheme = () => StyleSheet.create({
     marginVertical: 10,
   },
   enrolledBanner: {
-    backgroundColor: '#CCFBF1',
+    backgroundColor: colors.tealSoft,
+    borderWidth: 1,
+    borderColor: colors.tealBorder,
     padding: 10,
     borderRadius: radius.md,
     marginBottom: 10,
@@ -1220,15 +1236,15 @@ const makeSForTheme = () => StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  enrolledText: { fontSize: 12, fontWeight: '700', color: '#115E59', flex: 1, minWidth: 0 },
-  unlinkText: { fontSize: 12, fontWeight: '700', color: '#115E59', textDecorationLine: 'underline' },
+  enrolledText: { fontSize: 12, fontWeight: '700', color: colors.tealText, flex: 1, minWidth: 0 },
+  unlinkText: { fontSize: 12, fontWeight: '700', color: colors.tealText, textDecorationLine: 'underline' },
   infoBox: {
-    backgroundColor: '#E0F2FE',
+    backgroundColor: colors.infoSoft,
     padding: 10,
     borderRadius: radius.md,
     marginBottom: 10,
   },
-  infoText: { fontSize: 12, color: '#075985', lineHeight: 17 },
+  infoText: { fontSize: 12, color: colors.infoText, lineHeight: 17 },
   scanBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1240,14 +1256,14 @@ const makeSForTheme = () => StyleSheet.create({
   },
   scanBtnText: { color: '#fff', fontSize: 14, fontWeight: '700', flexShrink: 1, textAlign: 'center' },
   siteSelectedBanner: {
-    backgroundColor: '#F0FDFA',
+    backgroundColor: colors.tealSoft,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: colors.tealBorder,
     padding: 10,
     borderRadius: radius.md,
     marginBottom: 10,
   },
-  siteSelectedText: { fontSize: 13, fontWeight: '700', color: '#115E59' },
+  siteSelectedText: { fontSize: 13, fontWeight: '700', color: colors.tealText },
   enrollDetail: {
     marginTop: 12,
     paddingTop: 12,
@@ -1271,6 +1287,7 @@ const makeSForTheme = () => StyleSheet.create({
   },
   input: {
     backgroundColor: colors.surfaceMuted,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -1278,8 +1295,8 @@ const makeSForTheme = () => StyleSheet.create({
     marginBottom: 10,
   },
   geoAlert: { padding: 10, borderRadius: radius.md, marginBottom: 10 },
-  geoOk: { backgroundColor: '#DCFCE7' },
-  geoWarn: { backgroundColor: '#FEF3C7' },
+  geoOk: { backgroundColor: colors.successSoft, borderWidth: 1, borderColor: colors.successBorder },
+  geoWarn: { backgroundColor: colors.warningSoft, borderWidth: 1, borderColor: colors.warningBorder },
   geoText: { fontSize: 12, fontWeight: '600', color: colors.text },
   typeRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   typeBtn: {

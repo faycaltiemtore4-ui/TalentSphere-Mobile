@@ -104,6 +104,8 @@ function EntrepriseModules({ entreprise, deviceCountsByMod }) {
                 value={Boolean(m.active)}
                 disabled={toggle.isPending}
                 onValueChange={(enable) => handleToggle(m, enable)}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={colors.card}
               />
             </View>
           );
@@ -191,6 +193,7 @@ export default function ModulesScreen() {
           <TextInput
             style={s.searchInput}
             placeholder="Rechercher une entreprise..."
+            placeholderTextColor={colors.textMuted}
             value={search}
             onChangeText={setSearch}
           />

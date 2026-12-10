@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,8 +9,13 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../../hooks/useAuth';
-import { resolveLoginCandidates } from '../../../utils/employeeAccount';
+import {
+  resolveLoginCandidates,
+  getLastLoginIdentifier,
+  saveLastLoginIdentifier,
+} from '../../../utils/employeeAccount';
 import { colors } from '../../../theme/colors';
 import { radius } from '../../../theme/spacing';
 import { useThemeStyles } from '../../../theme/useThemeStyles';
@@ -21,8 +26,19 @@ export default function LoginScreen({ onShowOnboarding }) {
   const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let mounted = true;
+    getLastLoginIdentifier().then((saved) => {
+      if (mounted && saved) setEmail((prev) => prev || saved);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const submit = async () => {
     const candidates = resolveLoginCandidates(email);
@@ -37,6 +53,7 @@ export default function LoginScreen({ onShowOnboarding }) {
       for (let i = 0; i < candidates.length; i += 1) {
         try {
           await login(candidates[i], password);
+          saveLastLoginIdentifier(email);
           return;
         } catch (err) {
           lastErr = err;
@@ -63,18 +80,40 @@ export default function LoginScreen({ onShowOnboarding }) {
         <TextInput
           style={s.input}
           placeholder="Email, téléphone ou matricule"
+          placeholderTextColor={colors.textMuted}
           autoCapitalize="none"
           keyboardType="default"
           value={email}
           onChangeText={setEmail}
         />
-        <TextInput
-          style={s.input}
-          placeholder="Mot de passe"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
+        <View style={{ position: 'relative', marginBottom: 12 }}>
+          <TextInput
+            style={[s.input, { marginBottom: 0, paddingRight: 44 }]}
+            placeholder="Mot de passe"
+            placeholderTextColor={colors.textMuted}
+            secureTextEntry={!showPassword}
+            value={password}
+            onChangeText={setPassword}
+          />
+          <TouchableOpacity
+            onPress={() => setShowPassword((v) => !v)}
+            accessibilityLabel={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+            style={{
+              position: 'absolute',
+              right: 12,
+              top: 0,
+              bottom: 0,
+              justifyContent: 'center',
+              paddingHorizontal: 4,
+            }}
+          >
+            <Ionicons
+              name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+              size={20}
+              color={colors.textMuted}
+            />
+          </TouchableOpacity>
+        </View>
 
         {!!error && <Text style={s.error}>{error}</Text>}
 

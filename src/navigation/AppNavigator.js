@@ -230,14 +230,16 @@ export default function AppNavigator() {
       spaces
         .filter((sp) =>
           user?.role === ROLES.EMPLOYE
-            ? ['accueil', 'presences', 'compte'].includes(sp.key)
+            ? ['accueil', 'presences', 'compte'].includes(sp.key) ||
+              (sp.key === 'mod_qrcode' && isAllowed(sp.rule, ctx))
             : isAllowed(sp.rule, ctx)
         )
         .map((sp) => ({
           ...sp,
           visibleTabs: (sp.tabs || []).filter((t) =>
             user?.role === ROLES.EMPLOYE
-              ? sp.key !== 'presences' || ['presences', 'historique'].includes(t.key)
+              ? (sp.key !== 'presences' || ['presences', 'historique'].includes(t.key)) &&
+                isAllowed(t.rule, ctx)
               : isAllowed(t.rule, ctx)
           ),
         })),
@@ -381,8 +383,8 @@ export default function AppNavigator() {
         return <EntreprisesScreen navigation={entreprisesNav} />;
       }
       if (currentTabKey === 'sites') return <SitesDeptsScreen />;
-      if (currentTabKey === 'employes') return <EmployesScreen sectionMode="hr_employes" />;
-      if (currentTabKey === 'horaires') return <EmployesScreen sectionMode="hr_horaires" />;
+      if (currentTabKey === 'employes') return <EmployesScreen key="hr_employes" sectionMode="hr_employes" />;
+      if (currentTabKey === 'horaires') return <EmployesScreen key="hr_horaires" sectionMode="hr_horaires" />;
     }
 
     if (currentSpaceKey === 'mod_biometrie') {
@@ -397,7 +399,7 @@ export default function AppNavigator() {
         }
         return <PointeusesScreen navigation={bioNav} moduleFilter="biometrie" />;
       }
-      if (currentTabKey === 'enrolements') return <EmployesScreen sectionMode="biometrie_enroll" />;
+      if (currentTabKey === 'enrolements') return <EmployesScreen key="biometrie_enroll" sectionMode="biometrie_enroll" />;
       if (currentTabKey === 'pointages') return <PointagesScreen defaultMethode="biometrie" />;
     }
 

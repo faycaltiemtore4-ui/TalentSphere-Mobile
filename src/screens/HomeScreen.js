@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api from "../services/api";
+import { colors } from "../theme/colors";
 import { useThemeStyles } from '../theme/useThemeStyles';
 
 export default function HomeScreen({ setIsAuthenticated, navigation }) {
@@ -64,7 +65,7 @@ export default function HomeScreen({ setIsAuthenticated, navigation }) {
       </TouchableOpacity>
 
       <TouchableOpacity
-        style={[styles.button, { backgroundColor: "#d32f2f", marginTop: 10 }]}
+        style={[styles.button, { backgroundColor: colors.danger, marginTop: 10 }]}
         onPress={handleLogout}
       >
         <Text style={styles.buttonText}>Se déconnecter</Text>
@@ -78,22 +79,22 @@ const makeStylesForTheme = () => StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     padding: 20,
-    backgroundColor: "#f5f5f5",
+    backgroundColor: colors.background,
   },
   title: {
     fontSize: 28,
     fontWeight: "bold",
-    color: "#1a237e",
+    color: colors.primary,
     textAlign: "center",
   },
   subtitle: {
     fontSize: 16,
-    color: "#666",
+    color: colors.textMuted,
     textAlign: "center",
     marginBottom: 40,
   },
   button: {
-    backgroundColor: "#1a237e",
+    backgroundColor: colors.primary,
     padding: 15,
     borderRadius: 8,
     alignItems: "center",

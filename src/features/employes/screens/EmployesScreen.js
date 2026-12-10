@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { employesApi } from '../api';
 import { pointeusesApi } from '../../pointeuses/api';
 import { utilisateursApi } from '../../utilisateurs/api';
@@ -29,6 +30,10 @@ import { PERMISSIONS, NIVEAU } from '../../../config/permissions';
 import {
   generateTempPassword,
   resolveEmployeeLoginEmail,
+  getEmployeeLoginPreview,
+  getSavedEmployeeCredentials,
+  saveEmployeeCredential,
+  saveEmployeeCredentialsBatch,
 } from '../../../utils/employeeAccount';
 import { useScope, useResolvedEntId, sortByLatest, pickLatestId } from '../../../context/ScopeContext';
 import ModuleScopeBar from '../../../components/ModuleScopeBar';
@@ -225,6 +230,11 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
   const [penaliteRetard, setPenaliteRetard] = useState('');
   const [accountPassword, setAccountPassword] = useState(() => generateTempPassword());
   const [createdCredsModal, setCreatedCredsModal] = useState(null);
+  const [savedCredsMap, setSavedCredsMap] = useState({});
+  const [credsDirectoryOpen, setCredsDirectoryOpen] = useState(false);
+  const [credsSearch, setCredsSearch] = useState('');
+  const [credsDirCopiedId, setCredsDirCopiedId] = useState('');
+  const [resettingCredEmpId, setResettingCredEmpId] = useState('');
 
   const [localPayrollMap, setLocalPayrollMap] = useState({});
   const [localHoraireScopeMap, setLocalHoraireScopeMap] = useState({});
@@ -271,14 +281,18 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([getLocalPayrollMap(), getLocalTasks(), getLocalHoraireScopeMap()]).then(
-      ([map, tasks, horaireScope]) => {
-        if (!mounted) return;
-        setLocalPayrollMap(map || {});
-        setTasksList(tasks || []);
-        setLocalHoraireScopeMap(horaireScope || {});
-      }
-    );
+    Promise.all([
+      getLocalPayrollMap(),
+      getLocalTasks(),
+      getLocalHoraireScopeMap(),
+      getSavedEmployeeCredentials(),
+    ]).then(([map, tasks, horaireScope, credsMap]) => {
+      if (!mounted) return;
+      setLocalPayrollMap(map || {});
+      setTasksList(tasks || []);
+      setLocalHoraireScopeMap(horaireScope || {});
+      setSavedCredsMap(credsMap || {});
+    });
     return () => {
       mounted = false;
     };
@@ -651,6 +665,8 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
         const backendUser = saved?.user || saved?.compte || null;
         if (backendUser?.id || backendUser?.email) {
           createdAccount = {
+            employeId: targetId,
+            entrepriseId: payload.entreprise_id || null,
             fullName: accountConfig.fullName,
             email: backendUser.email || accountConfig.email,
             shortAlias: accountConfig.shortAlias,
@@ -666,6 +682,8 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
               employe_id: targetId,
             });
             createdAccount = {
+              employeId: targetId,
+              entrepriseId: payload.entreprise_id || null,
               fullName: accountConfig.fullName,
               email: accountConfig.email,
               shortAlias: accountConfig.shortAlias,
@@ -674,6 +692,10 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
           } catch (accErr) {
             accountError = accErr?.message || 'Impossible de créer le compte utilisateur';
           }
+        }
+        if (createdAccount) {
+          const nextCreds = await saveEmployeeCredential(createdAccount);
+          setSavedCredsMap(nextCreds || {});
         }
       }
 
@@ -1226,6 +1248,8 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
         const targetId = saved?.id;
         if (saved?.user?.email && saved?.account_password) {
           importedCredentials.push({
+            employeId: targetId || null,
+            entrepriseId: importEntId || null,
             fullName: [row.prenom, row.nom].filter(Boolean).join(' '),
             email: saved.user.email,
             shortAlias: saved.short_alias || null,
@@ -1258,6 +1282,9 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
     qc.invalidateQueries({ queryKey: ['employes'] });
     qc.invalidateQueries({ queryKey: ['rapports-emp-lookup'] });
     if (importedCredentials.length) {
+      const nextCreds = await saveEmployeeCredentialsBatch(importedCredentials);
+      setSavedCredsMap(nextCreds || {});
+      qc.invalidateQueries({ queryKey: ['utilisateurs'] });
       setCreatedCredsModal({
         ...importedCredentials[0],
         fullName: `${importedCredentials.length} compte(s) employé créé(s)`,
@@ -1356,8 +1383,23 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
         </View>
       )}
 
-      {(canAddCurrentTab || (!isBioEnroll && subTab === 'employes' && canWriteEmployes)) && (
+      {(canAddCurrentTab || (!isBioEnroll && subTab === 'employes' && (canWriteEmployes || canCreateAccount))) && (
         <View style={s.addRow}>
+          {!isBioEnroll && subTab === 'employes' && (canWriteEmployes || canCreateAccount) && (
+            <TouchableOpacity
+              style={[s.toolBtn, { borderColor: colors.infoBorder, backgroundColor: colors.infoSoft }]}
+              onPress={async () => {
+                const map = await getSavedEmployeeCredentials();
+                setSavedCredsMap(map || {});
+                setCredsSearch('');
+                setCredsDirCopiedId('');
+                setCredsDirectoryOpen(true);
+              }}
+            >
+              <Ionicons name="key-outline" size={15} color={colors.infoText} />
+              <Text style={[s.toolBtnText, { color: colors.infoText }]}>Identifiants</Text>
+            </TouchableOpacity>
+          )}
           {!isBioEnroll && subTab === 'employes' && canWriteEmployes && (
             <>
               <TouchableOpacity
@@ -1377,11 +1419,11 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[s.toolBtn, { borderColor: '#0f766e', backgroundColor: '#F0FDFA' }]}
+                style={[s.toolBtn, { borderColor: colors.tealBorder, backgroundColor: colors.tealSoft }]}
                 onPress={openImportModal}
               >
-                <Ionicons name="cloud-upload-outline" size={15} color="#0f766e" />
-                <Text style={[s.toolBtnText, { color: '#0f766e' }]}>Importer Excel</Text>
+                <Ionicons name="cloud-upload-outline" size={15} color={colors.tealText} />
+                <Text style={[s.toolBtnText, { color: colors.tealText }]}>Importer Excel</Text>
               </TouchableOpacity>
             </>
           )}
@@ -1405,6 +1447,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
           <TextInput
             style={s.input}
             placeholder="Rechercher (nom, matricule, poste)..."
+            placeholderTextColor={colors.textMuted}
             value={search}
             onChangeText={setSearch}
           />
@@ -1440,7 +1483,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
           )}
 
           {bulkMode && !isBioEnroll && (
-            <Card style={{ borderWidth: 1, borderColor: colors.primary, backgroundColor: '#F8FAFF' }}>
+            <Card style={{ borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.accentSurface }}>
               <View style={s.rowBetween}>
                 <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>
                   {selectedEmpIds.length} sélectionné(s)
@@ -1462,7 +1505,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                     disabled={selectedEmpIds.length === 0}
                     style={[
                       s.addBtn,
-                      selectedEmpIds.length === 0 && { backgroundColor: '#CBD5E1' },
+                      selectedEmpIds.length === 0 && { backgroundColor: colors.border },
                     ]}
                     onPress={() => {
                       setBulkActionTab('horaire');
@@ -1493,7 +1536,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
               </View>
               {bioCountsAvailable ? (
                 <>
-                  <View style={{ height: 8, backgroundColor: '#E2E8F0', borderRadius: 99, overflow: 'hidden', marginBottom: 10 }}>
+                  <View style={{ height: 8, backgroundColor: colors.border, borderRadius: 99, overflow: 'hidden', marginBottom: 10 }}>
                     <View
                       style={{
                         height: '100%',
@@ -1518,7 +1561,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                           borderRadius: 6,
                           borderWidth: 1,
                           borderColor: bioFilter === k ? colors.primary : colors.border,
-                          backgroundColor: bioFilter === k ? colors.primary : '#fff',
+                          backgroundColor: bioFilter === k ? colors.primary : colors.card,
                         }}
                       >
                         <Text style={{ fontSize: 12, fontWeight: '600', color: bioFilter === k ? '#fff' : colors.text }}>
@@ -1626,12 +1669,12 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                         <View style={{ gap: 6, flexShrink: 0, alignItems: 'flex-end' }}>
                           {archived ? (
                             <TouchableOpacity
-                              style={[s.editBtn, { borderColor: colors.success, backgroundColor: '#F0FDF4', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                              style={[s.editBtn, { borderColor: colors.successBorder, backgroundColor: colors.successSoft, flexDirection: 'row', alignItems: 'center', gap: 4 }]}
                               disabled={reactivateEmploye.isPending}
                               onPress={() => reactivateEmploye.mutate(emp.id)}
                             >
-                              <Ionicons name="refresh" size={14} color="#166534" />
-                              <Text style={[s.editBtnText, { color: '#166534' }]}>Réactiver</Text>
+                              <Ionicons name="refresh" size={14} color={colors.successText} />
+                              <Text style={[s.editBtnText, { color: colors.successText }]}>Réactiver</Text>
                             </TouchableOpacity>
                           ) : (
                             <>
@@ -1650,7 +1693,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                               )}
                               {!isBioEnroll && payInfo.mode === 'tache' && (
                                 <TouchableOpacity
-                                  style={[s.editBtn, { borderColor: '#0f766e', backgroundColor: '#f0fdfa' }]}
+                                  style={[s.editBtn, { borderColor: colors.tealBorder, backgroundColor: colors.tealSoft }]}
                                   onPress={() => {
                                     setTaskEmp(emp);
                                     setTaskTitre('');
@@ -1658,7 +1701,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                                     setTaskDate(new Date().toISOString().slice(0, 10));
                                   }}
                                 >
-                                  <Text style={[s.editBtnText, { color: '#0f766e' }]}>
+                                  <Text style={[s.editBtnText, { color: colors.tealText }]}>
                                     Tâches ({empTasksCount})
                                   </Text>
                                 </TouchableOpacity>
@@ -1719,7 +1762,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                           <Badge label={scopeLabel} tone={sLabel || dLabel ? 'success' : 'neutral'} />
                           {overnight && (
                             <View style={s.nightBadge}>
-                              <Ionicons name="moon" size={10} color="#F8FAFC" />
+                              <Ionicons name="moon" size={10} color="#fff" />
                               <Text style={s.nightBadgeText}>Shift de nuit</Text>
                             </View>
                           )}
@@ -1741,7 +1784,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                       {canWriteHoraires && (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                           <TouchableOpacity onPress={() => openDuplicateHoraireModal(h)}>
-                            <Ionicons name="copy-outline" size={18} color="#0f766e" />
+                            <Ionicons name="copy-outline" size={18} color={colors.teal} />
                           </TouchableOpacity>
                           <TouchableOpacity onPress={() => openEditHoraireModal(h)}>
                             <Ionicons name="create-outline" size={20} color={colors.primary} />
@@ -2023,9 +2066,9 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                     </>
                   )}
 
-                  <TextInput style={s.input} placeholder="Prénom" value={prenom} onChangeText={setPrenom} />
-                  <TextInput style={s.input} placeholder="Nom *" value={nom} onChangeText={setNom} />
-                  <TextInput style={s.input} placeholder="Poste / Fonction" value={poste} onChangeText={setPoste} />
+                  <TextInput style={s.input} placeholder="Prénom" placeholderTextColor={colors.textMuted} value={prenom} onChangeText={setPrenom} />
+                  <TextInput style={s.input} placeholder="Nom *" placeholderTextColor={colors.textMuted} value={nom} onChangeText={setNom} />
+                  <TextInput style={s.input} placeholder="Poste / Fonction" placeholderTextColor={colors.textMuted} value={poste} onChangeText={setPoste} />
 
                   {canReadHoraires && (
                     <>
@@ -2074,7 +2117,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                             })}
                           </ScrollView>
                           {Boolean(autoMatchedHoraireId && String(autoMatchedHoraireId) === String(horaireId)) && (
-                            <Text style={{ fontSize: 11, color: '#166534', fontWeight: '600', marginBottom: 10 }}>
+                            <Text style={{ fontSize: 11, color: colors.successText, fontWeight: '600', marginBottom: 10 }}>
                               {autoMatchKind === 'dept'
                                 ? '✓ Horaire affilié au département sélectionné automatiquement.'
                                 : '✓ Horaire présélectionné automatiquement selon le site.'}
@@ -2094,6 +2137,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                     <TextInput
                       style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0 }]}
                       placeholder={`Auto : ${autoMatriculePreview} (si vide)`}
+                      placeholderTextColor={colors.textMuted}
                       value={matricule}
                       onChangeText={setMatricule}
                     />
@@ -2112,14 +2156,15 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                       : 'Personnalisable ou généré automatiquement selon le nom de l’entreprise.'}
                   </Text>
 
-                  <TextInput style={s.input} placeholder="Téléphone / Numéro (facultatif)" keyboardType="phone-pad" value={telephone} onChangeText={setTelephone} />
-                  <TextInput style={s.input} placeholder="Email (facultatif)" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
+                  <TextInput style={s.input} placeholder="Téléphone / Numéro (facultatif)" placeholderTextColor={colors.textMuted} keyboardType="phone-pad" value={telephone} onChangeText={setTelephone} />
+                  <TextInput style={s.input} placeholder="Email (facultatif)" placeholderTextColor={colors.textMuted} keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
 
                   <Text style={s.label}>Date d&apos;embauche (facultatif)</Text>
                   <View style={[s.inlineRow, { marginBottom: 10 }]}>
                     <TextInput
                       style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0 }]}
                       placeholder="AAAA-MM-JJ ou calendrier"
+                      placeholderTextColor={colors.textMuted}
                       value={dateEmbauche}
                       onChangeText={setDateEmbauche}
                     />
@@ -2196,6 +2241,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                                   ? 'Taux horaire (FCFA / heure)'
                                   : 'Tarif unitaire par tâche (FCFA)'
                           }
+                          placeholderTextColor={colors.textMuted}
                           value={salaireBase}
                           onChangeText={setSalaireBase}
                         />
@@ -2204,6 +2250,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                             style={s.input}
                             keyboardType="numeric"
                             placeholder="Pénalité forfaitaire si retard (FCFA, optionnel)"
+                            placeholderTextColor={colors.textMuted}
                             value={penaliteRetard}
                             onChangeText={setPenaliteRetard}
                           />
@@ -2238,7 +2285,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                     <View
                       style={[
                         s.payrollBox,
-                        { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' },
+                        { borderColor: colors.infoBorder, backgroundColor: colors.infoSoft },
                       ]}
                     >
                       <View
@@ -2263,13 +2310,13 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                             style={{
                               backgroundColor: colors.card,
                               borderWidth: 1,
-                              borderColor: '#DBEAFE',
+                              borderColor: colors.infoBorder,
                               borderRadius: radius.sm,
                               padding: 8,
                               marginBottom: 8,
                             }}
                           >
-                            <Text style={{ fontSize: 12, color: '#1E3A8A' }}>
+                            <Text style={{ fontSize: 12, color: colors.infoText }}>
                               Identifiant : <Text style={{ fontWeight: '700' }}>{autoLoginPreview.loginEmail}</Text>
                             </Text>
                             {!!autoLoginPreview.shortAlias && (
@@ -2282,6 +2329,8 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                           <View style={s.inlineRow}>
                             <TextInput
                               style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, backgroundColor: colors.card }]}
+                              placeholder="Mot de passe provisoire"
+                              placeholderTextColor={colors.textMuted}
                               value={accountPassword}
                               onChangeText={setAccountPassword}
                               autoCapitalize="none"
@@ -2495,24 +2544,24 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                       </ScrollView>
                     </>
                   )}
-                  <TextInput style={s.input} placeholder="Nom de l'horaire *" value={horaireNom} onChangeText={setHoraireNom} />
-                  <TextInput style={s.input} placeholder="Heure début (HH:MM)" value={heureDebut} onChangeText={setHeureDebut} />
-                  <TextInput style={s.input} placeholder="Heure fin (HH:MM)" value={heureFin} onChangeText={setHeureFin} />
+                  <TextInput style={s.input} placeholder="Nom de l'horaire *" placeholderTextColor={colors.textMuted} value={horaireNom} onChangeText={setHoraireNom} />
+                  <TextInput style={s.input} placeholder="Heure début (HH:MM)" placeholderTextColor={colors.textMuted} value={heureDebut} onChangeText={setHeureDebut} />
+                  <TextInput style={s.input} placeholder="Heure fin (HH:MM)" placeholderTextColor={colors.textMuted} value={heureFin} onChangeText={setHeureFin} />
                   <View
                     style={[
                       s.shiftPreviewBox,
-                      overnight && { backgroundColor: '#1E293B' },
+                      overnight && { backgroundColor: colors.secondary },
                     ]}
                   >
-                    {overnight && <Ionicons name="moon" size={13} color="#F8FAFC" />}
-                    <Text style={[s.shiftPreviewText, overnight && { color: '#F8FAFC' }]}>
+                    {overnight && <Ionicons name="moon" size={13} color="#fff" />}
+                    <Text style={[s.shiftPreviewText, overnight && { color: '#fff' }]}>
                       {overnight
                         ? `Shift de nuit (passage minuit) • ${previewMetrics.dailyHours}h/j (${previewMetrics.weeklyHours}h/sem.)`
                         : `Amplitude : ${previewMetrics.dailyHours}h/jour • ${previewMetrics.weeklyHours}h/semaine`}
                     </Text>
                   </View>
-                  <TextInput style={s.input} placeholder="Début pause (HH:MM)" value={pauseDebut} onChangeText={setPauseDebut} />
-                  <TextInput style={s.input} placeholder="Fin pause (HH:MM)" value={pauseFin} onChangeText={setPauseFin} />
+                  <TextInput style={s.input} placeholder="Début pause (HH:MM)" placeholderTextColor={colors.textMuted} value={pauseDebut} onChangeText={setPauseDebut} />
+                  <TextInput style={s.input} placeholder="Fin pause (HH:MM)" placeholderTextColor={colors.textMuted} value={pauseFin} onChangeText={setPauseFin} />
                   <Text style={s.label}>Jours travaillés *</Text>
                   <View style={s.daysRow}>
                     {WEEK_DAYS.map((d) => {
@@ -2528,7 +2577,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                       );
                     })}
                   </View>
-                  <TextInput style={s.input} placeholder="Tolérance retard (minutes)" keyboardType="numeric" value={tolerance} onChangeText={setTolerance} />
+                  <TextInput style={s.input} placeholder="Tolérance retard (minutes)" placeholderTextColor={colors.textMuted} keyboardType="numeric" value={tolerance} onChangeText={setTolerance} />
 
                   {matchingExistingEmps.length > 0 && (
                     <TouchableOpacity
@@ -2538,7 +2587,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                       <Ionicons
                         name={applyHoraireExisting ? 'checkbox' : 'square-outline'}
                         size={18}
-                        color="#166534"
+                        color={colors.successText}
                       />
                       <Text style={s.retroText}>
                         Appliquer aussi aux {matchingExistingEmps.length} employé(s) déjà existant(s) de ce{' '}
@@ -2596,8 +2645,8 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
 
               {subTab === 'feries' && (
                 <>
-                  <TextInput style={s.input} placeholder="Libellé *" value={ferieNom} onChangeText={setFerieNom} />
-                  <TextInput style={s.input} placeholder="Date (AAAA-MM-JJ) *" value={ferieDate} onChangeText={setFerieDate} />
+                  <TextInput style={s.input} placeholder="Libellé *" placeholderTextColor={colors.textMuted} value={ferieNom} onChangeText={setFerieNom} />
+                  <TextInput style={s.input} placeholder="Date (AAAA-MM-JJ) *" placeholderTextColor={colors.textMuted} value={ferieDate} onChangeText={setFerieDate} />
                   <Button
                     title="Créer"
                     loading={createFerie.isPending}
@@ -2669,8 +2718,8 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                   const online = term ? isTerminalOnline(term) : false;
                   if (!online) {
                     return (
-                      <View style={{ padding: 10, backgroundColor: '#FEE2E2', borderRadius: 8, marginBottom: 10 }}>
-                        <Text style={{ color: '#991B1B', fontSize: 12, fontWeight: '700' }}>
+                      <View style={{ padding: 10, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.dangerBorder, borderRadius: 8, marginBottom: 10 }}>
+                        <Text style={{ color: colors.dangerText, fontSize: 12, fontWeight: '700' }}>
                           ⚠️ Cette pointeuse est hors ligne. L&apos;enrôlement biométrique est bloqué tant que l&apos;appareil n&apos;est pas connecté.
                         </Text>
                       </View>
@@ -2690,7 +2739,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                   return (
                     <View
                       key={slot.num}
-                      style={[s.fingerSlot, fp && { borderColor: colors.success, backgroundColor: '#F3FBF4' }]}
+                      style={[s.fingerSlot, fp && { borderColor: colors.successBorder, backgroundColor: colors.successSoft }]}
                     >
                       <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
                         <Text style={s.fingerTitle}>
@@ -2728,10 +2777,10 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                   <View
                     style={[
                       s.enrolNotice,
-                      liveEnrolStatus === 'done' && { borderColor: colors.success, backgroundColor: '#E8F5E9' },
+                      liveEnrolStatus === 'done' && { borderColor: colors.successBorder, backgroundColor: colors.successSoft },
                       (liveEnrolStatus === 'failed' || liveEnrolStatus === 'expired') && {
-                        borderColor: colors.danger,
-                        backgroundColor: '#FDECEA',
+                        borderColor: colors.dangerBorder,
+                        backgroundColor: colors.dangerSoft,
                       },
                     ]}
                   >
@@ -2806,6 +2855,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                     <TextInput
                       style={s.input}
                       placeholder="Libellé de la tâche * (ex: Livraison, Montage)"
+                      placeholderTextColor={colors.textMuted}
                       value={taskTitre}
                       onChangeText={setTaskTitre}
                     />
@@ -2814,19 +2864,21 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                         style={[s.input, { width: 84 }]}
                         keyboardType="numeric"
                         placeholder="Qté"
+                        placeholderTextColor={colors.textMuted}
                         value={taskQuantite}
                         onChangeText={setTaskQuantite}
                       />
                       <TextInput
                         style={[s.input, { flex: 1, minWidth: 140 }]}
                         placeholder="Date (AAAA-MM-JJ)"
+                        placeholderTextColor={colors.textMuted}
                         value={taskDate}
                         onChangeText={setTaskDate}
                       />
                     </View>
                     <Button
                       title="Enregistrer la tâche"
-                      style={{ marginBottom: 12, backgroundColor: '#0f766e' }}
+                      style={{ marginBottom: 12, backgroundColor: colors.teal }}
                       onPress={async () => {
                         if (!taskTitre.trim()) return Alert.alert('Erreur', 'Libellé requis');
                         const next = await addLocalTask({
@@ -3148,7 +3200,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                     <Text style={s.inlineActionText}>Modèle (.xlsx)</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[s.inlineActionBtn, { flex: 1, borderColor: '#0f766e', backgroundColor: '#F0FDFA', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }]}
+                    style={[s.inlineActionBtn, { flex: 1, borderColor: colors.tealBorder, backgroundColor: colors.tealSoft, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }]}
                     onPress={async () => {
                       setImportErr('');
                       try {
@@ -3161,8 +3213,8 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                       }
                     }}
                   >
-                    <Ionicons name="cloud-upload-outline" size={15} color="#0f766e" />
-                    <Text style={[s.inlineActionText, { color: '#0f766e' }]}>Choisir fichier</Text>
+                    <Ionicons name="cloud-upload-outline" size={15} color={colors.tealText} />
+                    <Text style={[s.inlineActionText, { color: colors.tealText }]}>Choisir fichier</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -3181,6 +3233,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                       style={[s.input, { minHeight: 80, textAlignVertical: 'top', fontSize: 12 }]}
                       multiline
                       placeholder={'Prénom\tNom\tPoste\tTéléphone\nAminata\tOuédraogo\tRH\t+22670000001'}
+                      placeholderTextColor={colors.textMuted}
                       value={importPasteText}
                       onChangeText={setImportPasteText}
                     />
@@ -3198,7 +3251,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                 )}
 
                 {!!importSourceLabel && (
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534', marginBottom: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.successText, marginBottom: 8 }}>
                     ✓ {importSourceLabel}
                   </Text>
                 )}
@@ -3237,7 +3290,7 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
                       ? importStatusMsg || 'Import en cours...'
                       : `Importer ${importRows.filter((r) => String(r.nom || '').trim()).length} employé(s)`
                   }
-                  style={{ backgroundColor: '#0f766e' }}
+                  style={{ backgroundColor: colors.teal }}
                   disabled={importBusy || importRows.filter((r) => String(r.nom || '').trim()).length === 0}
                   loading={importBusy}
                   onPress={handleRunImport}
@@ -3346,6 +3399,210 @@ export default function EmployesScreen({ sectionMode = 'all' }) {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={credsDirectoryOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setCredsDirectoryOpen(false)}
+      >
+        <View style={s.modalBackdrop}>
+          <View style={s.modalSheet}>
+            {(() => {
+              const handleResetEmpPassword = async (emp) => {
+                const preview = getEmployeeLoginPreview(emp);
+                const newPwd = generateTempPassword();
+                const fullName = [emp.prenom, emp.nom].filter(Boolean).join(' ') || `Employé #${emp.id}`;
+                setResettingCredEmpId(String(emp.id));
+                try {
+                  let usersList = [];
+                  try {
+                    usersList = await utilisateursApi.list();
+                  } catch {
+                    usersList = [];
+                  }
+                  const existingUser = (usersList || []).find(
+                    (u) =>
+                      (u.employe_id != null && String(u.employe_id) === String(emp.id)) ||
+                      String(u.email || '').toLowerCase() === String(preview.loginEmail).toLowerCase()
+                  );
+                  let finalEmail = existingUser?.email || preview.loginEmail;
+                  if (existingUser?.id) {
+                    const updated = await utilisateursApi.update(existingUser.id, {
+                      password: newPwd,
+                    });
+                    if (updated?.email) finalEmail = updated.email;
+                  } else {
+                    const created = await utilisateursApi.create({
+                      email: preview.loginEmail,
+                      password: newPwd,
+                      role: ROLES.EMPLOYE,
+                      entreprise_id: emp.entreprise_id || undefined,
+                      employe_id: emp.id,
+                    });
+                    if (created?.email) finalEmail = created.email;
+                  }
+                  const nextMap = await saveEmployeeCredential({
+                    employeId: emp.id,
+                    entrepriseId: emp.entreprise_id || null,
+                    fullName,
+                    email: finalEmail,
+                    shortAlias: String(finalEmail).endsWith('@employe.local')
+                      ? String(finalEmail).replace(/@employe\.local$/i, '')
+                      : preview.shortAlias,
+                    password: newPwd,
+                  });
+                  setSavedCredsMap(nextMap || {});
+                  qc.invalidateQueries({ queryKey: ['utilisateurs'] });
+                  Alert.alert('Mot de passe mis à jour', `${fullName}\nIdentifiant : ${preview.displayLogin}\nMot de passe : ${newPwd}`);
+                } catch (err) {
+                  Alert.alert('Erreur', err?.message || `Impossible de réinitialiser l’accès de ${fullName}`);
+                } finally {
+                  setResettingCredEmpId('');
+                }
+              };
+
+              const qCred = credsSearch.trim().toLowerCase();
+              const dirRows = bioScopedEmployes
+                .map((emp) => {
+                  const saved = savedCredsMap[String(emp.id)] || null;
+                  const preview = getEmployeeLoginPreview(emp);
+                  const fullName =
+                    [emp.prenom, emp.nom].filter(Boolean).join(' ') || `Employé #${emp.id}`;
+                  const loginName = saved?.shortAlias || saved?.email || preview.displayLogin;
+                  const fullEmail = saved?.email || preview.loginEmail;
+                  const passwordVal = saved?.password || '';
+                  return { emp, fullName, loginName, fullEmail, passwordVal };
+                })
+                .filter((item) => {
+                  if (!qCred) return true;
+                  const hay = `${item.fullName} ${item.loginName} ${item.fullEmail} ${item.emp.poste || ''} ${item.emp.telephone || ''} ${item.emp.matricule || ''}`.toLowerCase();
+                  return hay.includes(qCred);
+                });
+
+              const copyableRows = dirRows.filter((r) => Boolean(r.passwordVal));
+
+              return (
+                <>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                      <Ionicons name="key-outline" size={20} color={colors.primary} />
+                      <Text style={[s.modalTitle, { marginBottom: 0, textAlign: 'left', fontSize: 17 }]}>
+                        Identifiants employés
+                      </Text>
+                    </View>
+                    <TouchableOpacity onPress={() => setCredsDirectoryOpen(false)}>
+                      <Ionicons name="close" size={22} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 10, lineHeight: 17 }}>
+                    Liste « Nom de connexion || Mot de passe » pour connecter chaque employé sur son téléphone.
+                  </Text>
+                  <TextInput
+                    style={s.input}
+                    placeholder="Rechercher employé, téléphone, matricule..."
+                    placeholderTextColor={colors.textMuted}
+                    value={credsSearch}
+                    onChangeText={setCredsSearch}
+                  />
+                  {copyableRows.length > 0 && (
+                    <TouchableOpacity
+                      style={[s.toolBtn, { borderColor: colors.primary, backgroundColor: colors.accentSurface, marginBottom: 10, justifyContent: 'center' }]}
+                      onPress={() => {
+                        const batch = copyableRows
+                          .map((r) => `${r.fullName} — ${r.loginName} || ${r.passwordVal}`)
+                          .join('\n');
+                        Share.share({ message: batch }).catch(() => {});
+                      }}
+                    >
+                      <Ionicons name="share-outline" size={15} color={colors.primary} />
+                      <Text style={[s.toolBtnText, { color: colors.primary }]}>
+                        Partager toute la liste ({copyableRows.length})
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  <ScrollView style={{ maxHeight: 360 }}>
+                    {dirRows.length === 0 ? (
+                      <Text style={{ textAlign: 'center', color: colors.textMuted, paddingVertical: 18 }}>
+                        Aucun employé correspondant dans ce périmètre.
+                      </Text>
+                    ) : (
+                      dirRows.map(({ emp, fullName, loginName, fullEmail, passwordVal }) => {
+                        const isBusy = resettingCredEmpId === String(emp.id);
+                        const isCopied = credsDirCopiedId === String(emp.id);
+                        return (
+                          <View
+                            key={emp.id}
+                            style={{
+                              borderRadius: 10,
+                              borderWidth: 1,
+                              borderColor: colors.border,
+                              backgroundColor: colors.surfaceMuted,
+                              padding: 10,
+                              marginBottom: 8,
+                            }}
+                          >
+                            <Text style={{ fontWeight: '700', fontSize: 14, color: colors.text }}>
+                              {fullName}
+                            </Text>
+                            {!!emp.poste && (
+                              <Text style={{ fontSize: 11.5, color: colors.textMuted }}>{emp.poste}</Text>
+                            )}
+                            <Text selectable style={{ fontSize: 12.5, marginTop: 4, color: colors.primary, fontWeight: '700' }}>
+                              {loginName}{' '}
+                              <Text style={{ color: colors.textMuted, fontWeight: '400' }}>||</Text>{' '}
+                              <Text style={{ color: passwordVal ? colors.text : colors.textMuted, fontWeight: passwordVal ? '700' : '400' }}>
+                                {passwordVal || 'Mot de passe non enregistré ici'}
+                              </Text>
+                            </Text>
+                            {!!fullEmail && fullEmail !== loginName && (
+                              <Text selectable style={{ fontSize: 11, color: colors.textMuted, marginTop: 2 }}>
+                                Email technique : {fullEmail}
+                              </Text>
+                            )}
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                              {!!passwordVal && (
+                                <TouchableOpacity
+                                  style={s.toolBtn}
+                                  onPress={async () => {
+                                    const txt = `${fullName}\nNom de connexion : ${loginName}\nMot de passe : ${passwordVal}`;
+                                    await Clipboard.setStringAsync(txt);
+                                    setCredsDirCopiedId(String(emp.id));
+                                  }}
+                                >
+                                  <Ionicons name="copy-outline" size={14} color={isCopied ? colors.successText : colors.text} />
+                                  <Text style={[s.toolBtnText, isCopied && { color: colors.successText }]}>
+                                    {isCopied ? 'Copié ✓' : 'Copier'}
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
+                              {canCreateAccount && (
+                                <TouchableOpacity
+                                  style={[s.toolBtn, { borderColor: colors.primary, backgroundColor: colors.accentSurface }]}
+                                  disabled={isBusy}
+                                  onPress={() => handleResetEmpPassword(emp)}
+                                >
+                                  <Ionicons name="refresh-outline" size={14} color={colors.primary} />
+                                  <Text style={[s.toolBtnText, { color: colors.primary }]}>
+                                    {isBusy ? 'En cours...' : passwordVal ? 'Réinitialiser' : 'Générer'}
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                          </View>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                  <TouchableOpacity style={s.closeBtn} onPress={() => setCredsDirectoryOpen(false)}>
+                    <Text style={[s.closeBtnText, { color: colors.primary }]}>Fermer</Text>
+                  </TouchableOpacity>
+                </>
+              );
+            })()}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -3412,11 +3669,12 @@ const makeSForTheme = () => StyleSheet.create({
     paddingBottom: Platform.OS === 'android' ? 28 : 20,
     maxHeight: '90%',
   },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: '#1a237e', marginBottom: 12, textAlign: 'center' },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: colors.primary, marginBottom: 12, textAlign: 'center' },
   empHighlight: { fontSize: 15, fontWeight: '700', color: colors.text },
   label: { fontSize: 12, fontWeight: '700', color: colors.textMuted, marginBottom: 6 },
   input: {
     backgroundColor: colors.surfaceMuted,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -3485,14 +3743,16 @@ const makeSForTheme = () => StyleSheet.create({
     marginBottom: 12,
   },
   previewBox: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: colors.successSoft,
+    borderWidth: 1,
+    borderColor: colors.successBorder,
     borderRadius: radius.sm,
     padding: 8,
   },
   previewText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#166534',
+    color: colors.successText,
   },
   sectionTag: {
     fontSize: 11,
@@ -3517,14 +3777,14 @@ const makeSForTheme = () => StyleSheet.create({
   horaireWarnBox: {
     padding: 10,
     borderRadius: radius.md,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: colors.warningSoft,
     borderWidth: 1,
-    borderColor: '#F59E0B',
+    borderColor: colors.warningBorder,
     marginBottom: 12,
   },
   horaireWarnText: {
     fontSize: 12,
-    color: '#92400E',
+    color: colors.warningText,
     lineHeight: 17,
   },
   inlineRow: {
@@ -3591,7 +3851,7 @@ const makeSForTheme = () => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#1E293B',
+    backgroundColor: colors.secondary,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
@@ -3599,7 +3859,7 @@ const makeSForTheme = () => StyleSheet.create({
   nightBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: '#fff',
   },
   shiftPreviewBox: {
     flexDirection: 'row',
@@ -3623,28 +3883,28 @@ const makeSForTheme = () => StyleSheet.create({
     gap: 8,
     padding: 10,
     borderRadius: radius.sm,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: colors.successSoft,
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: colors.successBorder,
     marginBottom: 12,
   },
   retroText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#166534',
+    color: colors.successText,
     flex: 1,
   },
   importErrorBox: {
     padding: 10,
     borderRadius: radius.sm,
-    backgroundColor: '#FDECEA',
+    backgroundColor: colors.dangerSoft,
     borderWidth: 1,
-    borderColor: colors.danger,
+    borderColor: colors.dangerBorder,
     marginBottom: 10,
   },
   importErrorText: {
     fontSize: 12,
-    color: colors.danger,
+    color: colors.dangerText,
     fontWeight: '600',
   },
   importPreviewBox: {

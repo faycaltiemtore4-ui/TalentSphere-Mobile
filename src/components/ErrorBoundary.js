@@ -3,6 +3,24 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { spacing, radius } from '../theme/spacing';
+import { useThemeStyles } from '../theme/useThemeStyles';
+
+function ErrorFallback({ errorMessage, onReset }) {
+  const s = useThemeStyles(makeSForTheme);
+  return (
+    <View style={s.container}>
+      <View style={s.card}>
+        <Ionicons name="warning-outline" size={36} color={colors.danger} />
+        <Text style={s.title}>Une erreur d&apos;affichage est survenue</Text>
+        <Text style={s.message}>{errorMessage}</Text>
+        <TouchableOpacity style={s.btn} onPress={onReset}>
+          <Ionicons name="refresh" size={16} color="#fff" />
+          <Text style={s.btnText}>Réessayer</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -30,22 +48,15 @@ export default class ErrorBoundary extends React.Component {
     }
 
     return (
-      <View style={s.container}>
-        <View style={s.card}>
-          <Ionicons name="warning-outline" size={36} color={colors.danger} />
-          <Text style={s.title}>Une erreur d&apos;affichage est survenue</Text>
-          <Text style={s.message}>{this.state.errorMessage}</Text>
-          <TouchableOpacity style={s.btn} onPress={this.handleReset}>
-            <Ionicons name="refresh" size={16} color="#fff" />
-            <Text style={s.btnText}>Réessayer</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <ErrorFallback
+        errorMessage={this.state.errorMessage}
+        onReset={this.handleReset}
+      />
     );
   }
 }
 
-const s = StyleSheet.create({
+const makeSForTheme = () => StyleSheet.create({
   container: {
     flex: 1,
     alignItems: 'center',
@@ -56,7 +67,7 @@ const s = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.lg,

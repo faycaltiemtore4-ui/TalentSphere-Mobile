@@ -313,6 +313,8 @@ export default function EquipementsScreen({ onNavigateSpace }) {
                   value={active}
                   disabled={toggleModule.isPending}
                   onValueChange={() => handleToggle(mod.code)}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={colors.card}
                 />
               </View>
             );
@@ -391,6 +393,7 @@ export default function EquipementsScreen({ onNavigateSpace }) {
           <TextInput
             style={s.input}
             placeholder="Nom de l'équipement"
+            placeholderTextColor={colors.textMuted}
             value={deviceNom}
             onChangeText={setDeviceNom}
           />
@@ -426,7 +429,7 @@ export default function EquipementsScreen({ onNavigateSpace }) {
                         style={s.copySecondaryBtn}
                         onPress={() => copyValue(provisionResult.pairing_code, "Code d'appairage")}
                       >
-                        <Ionicons name="key-outline" size={14} color="#1E40AF" />
+                        <Ionicons name="key-outline" size={14} color={colors.primary} />
                         <Text style={s.copySecondaryText}>
                           Appairage : {provisionResult.pairing_code}
                         </Text>
@@ -442,7 +445,7 @@ export default function EquipementsScreen({ onNavigateSpace }) {
                     style={[s.copySecondaryBtn, { marginTop: 6, alignSelf: 'flex-start' }]}
                     onPress={() => copyValue(provisionResult.qrPayload, 'Jeton QR')}
                   >
-                    <Ionicons name="copy-outline" size={14} color="#1E40AF" />
+                    <Ionicons name="copy-outline" size={14} color={colors.primary} />
                     <Text style={s.copySecondaryText}>Copier le jeton QR</Text>
                   </TouchableOpacity>
                 </View>
@@ -573,6 +576,7 @@ export default function EquipementsScreen({ onNavigateSpace }) {
                 value={editForm.nom}
                 onChangeText={(v) => setEditForm((f) => ({ ...f, nom: v }))}
                 placeholder="Nom de l'équipement"
+                placeholderTextColor={colors.textMuted}
               />
 
               <Text style={s.label}>Site affecté</Text>
@@ -684,6 +688,7 @@ const makeSForTheme = () => StyleSheet.create({
   modBtnText: { fontSize: 12, fontWeight: '700', color: colors.text, textAlign: 'center' },
   input: {
     backgroundColor: colors.surfaceMuted,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -694,18 +699,18 @@ const makeSForTheme = () => StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: radius.md,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.infoSoft,
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: colors.infoBorder,
   },
-  resultTitle: { fontWeight: '700', color: '#1E40AF', marginBottom: 6 },
-  serialLabel: { fontSize: 11, fontWeight: '700', color: '#1E40AF', textTransform: 'uppercase' },
-  serialText: { fontSize: 20, fontWeight: '800', color: '#1a237e', marginTop: 2, marginBottom: 8 },
+  resultTitle: { fontWeight: '700', color: colors.infoText, marginBottom: 6 },
+  serialLabel: { fontSize: 11, fontWeight: '700', color: colors.infoText, textTransform: 'uppercase' },
+  serialText: { fontSize: 20, fontWeight: '800', color: colors.primary, marginTop: 2, marginBottom: 8 },
   copyPrimaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#1a237e',
+    backgroundColor: colors.primary,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
@@ -722,7 +727,7 @@ const makeSForTheme = () => StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 8,
   },
-  copySecondaryText: { color: '#1E40AF', fontSize: 12.5, fontWeight: '700' },
+  copySecondaryText: { color: colors.primary, fontSize: 12.5, fontWeight: '700' },
   devRow: {
     paddingVertical: 10,
     borderTopWidth: 1,

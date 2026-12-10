@@ -7,9 +7,14 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.faycalapps.talentsphere",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "com.faycalapps.talentsphere",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -27,9 +32,17 @@
         "expo-notifications",
         {
           "defaultChannel": "attendance-alerts-v2",
-          "sounds": ["./assets/attendance-alert.wav"]
+          "sounds": [
+            "./assets/attendance-alert.wav"
+          ]
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "cceee708-e160-46d9-93a4-5bd37f419fa3"
+      }
+    },
+    "owner": "faycalapps-team"
   }
 }

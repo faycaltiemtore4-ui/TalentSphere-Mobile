@@ -425,7 +425,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#1a237e" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -473,7 +473,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
           <Text style={styles.actionText}>✏️ Modifier</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.actionButton, { backgroundColor: "#d32f2f" }]}
+          style={[styles.actionButton, { backgroundColor: colors.danger }]}
           onPress={handleArchive}
         >
           <Text style={styles.actionText}>🗑️ Archiver</Text>
@@ -518,8 +518,8 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
           <Switch
             value={mod.active}
             onValueChange={() => toggleModule(mod.code, mod.active)}
-            trackColor={{ false: "#ccc", true: "#1a237e" }}
-            thumbColor={mod.active ? "#fff" : "#f4f3f4"}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor={colors.card}
           />
         </View>
       ))}
@@ -565,6 +565,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
           style={styles.input}
           keyboardType="numeric"
           placeholder="Seuil hebdo (ex: 40)"
+          placeholderTextColor={colors.textMuted}
           value={rhSeuilHeuresSup}
           onChangeText={setRhSeuilHeuresSup}
         />
@@ -663,7 +664,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
 
             {entPointeuses.length > 0 && (
               <View style={{ marginBottom: 10 }}>
-                <Text style={[styles.bioLabel, { color: "#7f1d1d" }]}>
+                <Text style={[styles.bioLabel, { color: colors.dangerText }]}>
                   1. Choisissez la pointeuse à réinitialiser ({entPointeuses.length}) :
                 </Text>
                 {entPointeuses.map((p) => {
@@ -707,7 +708,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
                     onPress={() => handleSelectResetTarget("__ALL__")}
                   >
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[styles.targetOptionTitle, { color: "#991b1b" }]}>
+                      <Text style={[styles.targetOptionTitle, { color: colors.dangerText }]}>
                         ⚠️ Toute l&apos;entreprise (toutes les pointeuses)
                       </Text>
                       <Text style={styles.targetOptionSub}>
@@ -717,7 +718,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
                     <View
                       style={[
                         styles.radioDot,
-                        isResetAllTargets && { borderColor: "#d32f2f", backgroundColor: "#d32f2f" },
+                        isResetAllTargets && { borderColor: colors.danger, backgroundColor: colors.danger },
                       ]}
                     />
                   </TouchableOpacity>
@@ -731,7 +732,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
                 styles.saveButton,
                 {
                   backgroundColor:
-                    !resetTarget && entPointeuses.length > 0 ? "#cbd5e1" : "#d32f2f",
+                    !resetTarget && entPointeuses.length > 0 ? colors.border : colors.danger,
                   marginTop: 4,
                 },
               ]}
@@ -774,12 +775,14 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 placeholder="Nom du site *"
+                placeholderTextColor={colors.textMuted}
                 value={nomSite}
                 onChangeText={setNomSite}
               />
               <TextInput
                 style={styles.input}
                 placeholder="Adresse"
+                placeholderTextColor={colors.textMuted}
                 value={adresseSite}
                 onChangeText={setAdresseSite}
               />
@@ -824,24 +827,28 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 placeholder="Nom"
+                placeholderTextColor={colors.textMuted}
                 value={nomEntreprise}
                 onChangeText={setNomEntreprise}
               />
               <TextInput
                 style={styles.input}
                 placeholder="Adresse"
+                placeholderTextColor={colors.textMuted}
                 value={adresseEntreprise}
                 onChangeText={setAdresseEntreprise}
               />
               <TextInput
                 style={styles.input}
                 placeholder="Téléphone"
+                placeholderTextColor={colors.textMuted}
                 value={telephoneEntreprise}
                 onChangeText={setTelephoneEntreprise}
               />
               <TextInput
                 style={styles.input}
                 placeholder="Contact"
+                placeholderTextColor={colors.textMuted}
                 value={contactEntreprise}
                 onChangeText={setContactEntreprise}
               />
@@ -882,10 +889,10 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingBottom: 12 }}
             >
-              <Text style={[styles.modalTitle, { color: "#d32f2f" }]}>
+              <Text style={[styles.modalTitle, { color: colors.danger }]}>
                 Réinitialiser les pointages de test
               </Text>
-              <Text style={{ fontSize: 13, color: "#444", marginBottom: 12, lineHeight: 19 }}>
+              <Text style={{ fontSize: 13, color: colors.textMuted, marginBottom: 12, lineHeight: 19 }}>
                 Entreprise : {entreprise?.nom}. Les sites, départements, employés, horaires, pointeuses BIOS et empreintes enrôlées seront conservés.
               </Text>
 
@@ -910,7 +917,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
                 <TouchableOpacity
                   style={[
                     styles.chip,
-                    isResetAllTargets && { backgroundColor: "#d32f2f", borderColor: "#d32f2f" },
+                    isResetAllTargets && { backgroundColor: colors.danger, borderColor: colors.danger },
                   ]}
                   onPress={() => handleSelectResetTarget("__ALL__")}
                 >
@@ -942,6 +949,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
                 <TextInput
                   style={styles.input}
                   placeholder="Date début (AAAA-MM-JJ)"
+                  placeholderTextColor={colors.textMuted}
                   value={resetDepuisDate}
                   onChangeText={setResetDepuisDate}
                 />
@@ -965,15 +973,30 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
 
               <View style={styles.switchRow}>
                 <Text style={styles.switchLabel}>Effacer les présences calculées / justifications</Text>
-                <Switch value={resetIncludePresences} onValueChange={setResetIncludePresences} />
+                <Switch
+                  value={resetIncludePresences}
+                  onValueChange={setResetIncludePresences}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={colors.card}
+                />
               </View>
               <View style={styles.switchRow}>
                 <Text style={styles.switchLabel}>Effacer les rejets / empreintes inconnues</Text>
-                <Switch value={resetIncludeLogs} onValueChange={setResetIncludeLogs} />
+                <Switch
+                  value={resetIncludeLogs}
+                  onValueChange={setResetIncludeLogs}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={colors.card}
+                />
               </View>
               <View style={styles.switchRow}>
                 <Text style={styles.switchLabel}>Effacer les tâches locales de test</Text>
-                <Switch value={resetIncludeTasks} onValueChange={setResetIncludeTasks} />
+                <Switch
+                  value={resetIncludeTasks}
+                  onValueChange={setResetIncludeTasks}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={colors.card}
+                />
               </View>
               <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textMuted, marginTop: 8, marginBottom: 4 }}>
                 Tapez REINITIALISER pour confirmer
@@ -981,6 +1004,7 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 placeholder="REINITIALISER"
+                placeholderTextColor={colors.textMuted}
                 autoCapitalize="characters"
                 value={resetConfirmText}
                 onChangeText={setResetConfirmText}
@@ -992,8 +1016,8 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
                     backgroundColor:
                       resetConfirmText.trim().toUpperCase() === "REINITIALISER" &&
                       (Boolean(resetTarget) || entPointeuses.length === 0)
-                        ? "#d32f2f"
-                        : "#cbd5e1",
+                        ? colors.danger
+                        : colors.border,
                   },
                 ]}
                 onPress={handleResetPointages}
@@ -1024,10 +1048,10 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
 }
 
 const makeStylesForTheme = () => StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f5f5f5", padding: 20 },
-  center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  title: { fontSize: 26, fontWeight: "bold", color: "#1a237e" },
-  subtitle: { fontSize: 14, color: "#666", marginTop: 4 },
+  container: { flex: 1, backgroundColor: colors.background, padding: 20 },
+  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.background },
+  title: { fontSize: 26, fontWeight: "bold", color: colors.primary },
+  subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 4 },
   info: { fontSize: 14, color: colors.textMuted, marginTop: 4 },
   statsRow: {
     flexDirection: "row",
@@ -1040,11 +1064,13 @@ const makeStylesForTheme = () => StyleSheet.create({
     backgroundColor: colors.card,
     padding: 12,
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
     flexBasis: "29%",
     flexGrow: 1,
     minWidth: 88,
   },
-  statNumber: { fontSize: 22, fontWeight: "bold", color: "#1a237e" },
+  statNumber: { fontSize: 22, fontWeight: "bold", color: colors.primary },
   statLabel: { fontSize: 12, color: colors.textMuted, textAlign: "center" },
   actionsRow: {
     flexDirection: "row",
@@ -1053,7 +1079,7 @@ const makeStylesForTheme = () => StyleSheet.create({
     marginBottom: 15,
   },
   actionButton: {
-    backgroundColor: "#1a237e",
+    backgroundColor: colors.primary,
     padding: 12,
     borderRadius: 8,
     flex: 1,
@@ -1063,7 +1089,7 @@ const makeStylesForTheme = () => StyleSheet.create({
   },
   actionText: { color: "#fff", textAlign: "center", fontWeight: "bold" },
   installButton: {
-    backgroundColor: "#2e7d32",
+    backgroundColor: colors.success,
     padding: 15,
     borderRadius: 8,
     alignItems: "center",
@@ -1079,8 +1105,8 @@ const makeStylesForTheme = () => StyleSheet.create({
     marginBottom: 10,
   },
   sectionTitle: { flex: 1, minWidth: 0, fontSize: 18, fontWeight: "bold", color: colors.text },
-  addLink: { fontSize: 14, color: "#1a237e", fontWeight: "bold", flexShrink: 0 },
-  itemCard: { backgroundColor: colors.card, padding: 15, borderRadius: 8, marginBottom: 8 },
+  addLink: { fontSize: 14, color: colors.primary, fontWeight: "bold", flexShrink: 0 },
+  itemCard: { backgroundColor: colors.card, padding: 15, borderRadius: 8, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
   itemName: { fontSize: 16, fontWeight: "600", color: colors.text },
   itemMuted: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   moduleCard: {
@@ -1092,6 +1118,8 @@ const makeStylesForTheme = () => StyleSheet.create({
     padding: 15,
     borderRadius: 8,
     marginBottom: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   moduleInfo: { flex: 1, minWidth: 0 },
   moduleName: { fontSize: 16, fontWeight: "600", color: colors.text },
@@ -1109,20 +1137,21 @@ const makeStylesForTheme = () => StyleSheet.create({
   modalTitle: {
     fontSize: 22,
     fontWeight: "bold",
-    color: "#1a237e",
+    color: colors.primary,
     marginBottom: 20,
     textAlign: "center",
   },
   input: {
     backgroundColor: colors.surfaceMuted,
+    color: colors.text,
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#ddd",
+    borderColor: colors.border,
     marginBottom: 10,
   },
   saveButton: {
-    backgroundColor: "#1a237e",
+    backgroundColor: colors.primary,
     padding: 15,
     borderRadius: 8,
     alignItems: "center",
@@ -1130,37 +1159,39 @@ const makeStylesForTheme = () => StyleSheet.create({
   },
   saveButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
   cancelButton: { padding: 15, alignItems: "center" },
-  cancelButtonText: { color: "#d32f2f", fontSize: 16, fontWeight: "bold" },
+  cancelButtonText: { color: colors.danger, fontSize: 16, fontWeight: "bold" },
   bioCard: {
     backgroundColor: colors.card,
     padding: 15,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
     marginBottom: 14,
     marginTop: 8,
   },
-  bioLabel: { fontSize: 13, fontWeight: "700", color: "#444", marginBottom: 6 },
+  bioLabel: { fontSize: 13, fontWeight: "700", color: colors.text, marginBottom: 6 },
   chip: {
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#ddd",
+    borderColor: colors.border,
     backgroundColor: colors.card,
     marginRight: 6,
   },
-  chipActive: { backgroundColor: "#1a237e", borderColor: "#1a237e" },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 12, fontWeight: "600", color: colors.text },
   chipTextActive: { color: "#fff" },
   dangerBox: {
-    backgroundColor: "#fef2f2",
+    backgroundColor: colors.dangerSoft,
     borderWidth: 1,
-    borderColor: "#fecaca",
+    borderColor: colors.dangerBorder,
     borderRadius: 10,
     padding: 15,
     marginTop: 6,
   },
-  dangerTitle: { fontSize: 16, fontWeight: "bold", color: "#991b1b", marginBottom: 6 },
-  dangerDesc: { fontSize: 13, color: "#7f1d1d", lineHeight: 19, marginBottom: 10 },
+  dangerTitle: { fontSize: 16, fontWeight: "bold", color: colors.dangerText, marginBottom: 6 },
+  dangerDesc: { fontSize: 13, color: colors.dangerText, lineHeight: 19, marginBottom: 10 },
   switchRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1172,21 +1203,21 @@ const makeStylesForTheme = () => StyleSheet.create({
   warnNoticeBox: {
     padding: 10,
     borderRadius: 8,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.warningSoft,
     borderWidth: 1,
-    borderColor: "#F59E0B",
+    borderColor: colors.warningBorder,
     marginBottom: 10,
   },
-  warnNoticeText: { fontSize: 12, color: "#92400E", lineHeight: 17 },
+  warnNoticeText: { fontSize: 12, color: colors.warningText, lineHeight: 17 },
   safeNoticeBox: {
     padding: 10,
     borderRadius: 8,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: colors.successSoft,
     borderWidth: 1,
-    borderColor: "#BBF7D0",
+    borderColor: colors.successBorder,
     marginBottom: 10,
   },
-  safeNoticeText: { fontSize: 12, color: "#166534", lineHeight: 17, fontWeight: "600" },
+  safeNoticeText: { fontSize: 12, color: colors.successText, lineHeight: 17, fontWeight: "600" },
   targetOptionCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -1194,23 +1225,23 @@ const makeStylesForTheme = () => StyleSheet.create({
     gap: 10,
     backgroundColor: colors.card,
     borderWidth: 1.5,
-    borderColor: "#fecaca",
+    borderColor: colors.dangerBorder,
     borderRadius: 8,
     padding: 10,
     marginBottom: 6,
   },
-  targetOptionCardActive: { borderColor: "#1a237e", backgroundColor: "#eef2ff" },
-  targetOptionCardDanger: { borderColor: "#d32f2f", backgroundColor: "#fee2e2" },
-  targetOptionTitle: { fontSize: 14, fontWeight: "700", color: "#1e293b" },
+  targetOptionCardActive: { borderColor: colors.primary, backgroundColor: colors.accentSurface },
+  targetOptionCardDanger: { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
+  targetOptionTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
   targetOptionSub: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   radioDot: {
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 2,
-    borderColor: "#94a3b8",
+    borderColor: colors.textMuted,
     flexShrink: 0,
   },
-  radioDotActive: { borderColor: "#1a237e", backgroundColor: "#1a237e" },
+  radioDotActive: { borderColor: colors.primary, backgroundColor: colors.primary },
 });
 let styles = makeStylesForTheme();

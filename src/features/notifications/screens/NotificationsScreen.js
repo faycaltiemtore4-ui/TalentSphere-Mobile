@@ -312,13 +312,18 @@ export default function NotificationsScreen() {
               <Text style={s.prefTitle}>{title}</Text>
               <Text style={s.muted}>{desc}</Text>
             </View>
-            <Switch value={prefs[key] !== false} onValueChange={() => togglePref(key)} />
+            <Switch
+              value={prefs[key] !== false}
+              onValueChange={() => togglePref(key)}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={colors.card}
+            />
           </View>
         ))}
 
         <View style={s.testRow}>
           <TouchableOpacity
-            style={[s.testBtn, { backgroundColor: '#ECFDF5', borderColor: '#10B981' }]}
+            style={[s.testBtn, { backgroundColor: colors.successSoft, borderColor: colors.successBorder }]}
             onPress={() =>
               notify({
                 nature: 'pointage',
@@ -329,11 +334,11 @@ export default function NotificationsScreen() {
               })
             }
           >
-            <Ionicons name="checkmark-circle-outline" size={15} color="#065F46" />
-            <Text style={[s.testBtnText, { color: '#065F46' }]}>Tester succès</Text>
+            <Ionicons name="checkmark-circle-outline" size={15} color={colors.successText} />
+            <Text style={[s.testBtnText, { color: colors.successText }]}>Tester succès</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[s.testBtn, { backgroundColor: '#FEF2F2', borderColor: '#EF4444' }]}
+            style={[s.testBtn, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}
             onPress={() =>
               notify({
                 nature: 'erreur',
@@ -344,8 +349,8 @@ export default function NotificationsScreen() {
               })
             }
           >
-            <Ionicons name="alert-circle-outline" size={15} color="#991B1B" />
-            <Text style={[s.testBtnText, { color: '#991B1B' }]}>Tester défaut</Text>
+            <Ionicons name="alert-circle-outline" size={15} color={colors.dangerText} />
+            <Text style={[s.testBtnText, { color: colors.dangerText }]}>Tester défaut</Text>
           </TouchableOpacity>
         </View>
       </Card>
@@ -562,7 +567,7 @@ const makeSForTheme = () => StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surfaceMuted,
   },
-  winChipActive: { backgroundColor: colors.text, borderColor: colors.text },
+  winChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   winChipText: { fontSize: 11.5, fontWeight: '600', color: colors.textMuted },
   winChipTextActive: { color: '#fff' },
   alertRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

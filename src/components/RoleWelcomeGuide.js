@@ -18,8 +18,8 @@ function buildGuideConfig(role, ctx, { onNavigateSpace, onInstallTerminal }) {
     return {
       title: 'Guide de démarrage Technicien',
       subtitle: 'Déployez vos terminaux sur site et contrôlez leur état réseau.',
-      accent: '#0284C7',
-      accentSoft: '#E0F2FE',
+      accent: colors.primary,
+      accentSoft: colors.infoSoft,
       icon: 'construct-outline',
       steps: [
         {
@@ -61,8 +61,8 @@ function buildGuideConfig(role, ctx, { onNavigateSpace, onInstallTerminal }) {
           ? 'Guide de démarrage Ressources Humaines'
           : 'Guide de démarrage Admin / Gérant',
       subtitle: 'Configurez votre organisation et suivez les présences au quotidien.',
-      accent: '#7C3AED',
-      accentSoft: '#F5F3FF',
+      accent: colors.violet,
+      accentSoft: colors.violetSoft,
       icon: 'business-outline',
       steps: [
         {
@@ -100,8 +100,8 @@ function buildGuideConfig(role, ctx, { onNavigateSpace, onInstallTerminal }) {
     return {
       title: 'Guide de démarrage Employé',
       subtitle: 'Enregistrez vos pointages facilement et gérez votre accès personnel.',
-      accent: '#0D9488',
-      accentSoft: '#F0FDFA',
+      accent: colors.teal,
+      accentSoft: colors.tealSoft,
       icon: 'phone-portrait-outline',
       steps: [
         {
@@ -239,7 +239,7 @@ const makeSForTheme = () => StyleSheet.create({
   card: {
     marginTop: 12,
     marginBottom: 0,
-    borderColor: '#DBEAFE',
+    borderColor: colors.infoBorder,
     backgroundColor: colors.card,
   },
   header: {
@@ -262,7 +262,7 @@ const makeSForTheme = () => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.surfaceMuted,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,

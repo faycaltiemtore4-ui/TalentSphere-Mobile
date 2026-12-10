@@ -76,6 +76,7 @@ export default function SearchableEnterpriseSelect({
                 <TextInput
                   style={s.searchInput}
                   placeholder="Taper le nom de l'entreprise..."
+                  placeholderTextColor={colors.textMuted}
                   value={search}
                   onChangeText={setSearch}
                   autoFocus

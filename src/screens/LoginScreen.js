@@ -50,6 +50,7 @@ export default function LoginScreen() {
       <TextInput
         style={s.input}
         placeholder="Email"
+        placeholderTextColor={colors.textMuted}
         autoCapitalize="none"
         autoCorrect={false}
         spellCheck={false}
@@ -62,6 +63,7 @@ export default function LoginScreen() {
         <TextInput
           style={s.passwordInput}
           placeholder="Mot de passe"
+          placeholderTextColor={colors.textMuted}
           secureTextEntry={!showPassword}
           autoCapitalize="none"
           autoCorrect={false}
@@ -113,6 +115,7 @@ const makeSForTheme = () => StyleSheet.create({
   },
   input: {
     backgroundColor: colors.card,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -130,6 +133,7 @@ const makeSForTheme = () => StyleSheet.create({
   },
   passwordInput: {
     flex: 1,
+    color: colors.text,
     padding: 12,
   },
   eyeBtn: {

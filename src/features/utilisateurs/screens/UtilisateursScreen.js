@@ -17,7 +17,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { utilisateursApi } from '../api';
 import { employesApi } from '../../employes/api';
-import { resolveEmployeeLoginEmail } from '../../../utils/employeeAccount';
+import { resolveEmployeeLoginEmail, saveEmployeeCredential } from '../../../utils/employeeAccount';
 import { pointeusesApi } from '../../pointeuses/api';
 import { useEntreprises } from '../../entreprises/hooks';
 import { useAuth } from '../../../hooks/useAuth';
@@ -133,6 +133,23 @@ export default function UtilisateursScreen() {
   const createMutation = useMutation({
     mutationFn: utilisateursApi.create,
     onSuccess: (created, vars) => {
+      if (vars?.role === ROLES.EMPLOYE && vars?.password) {
+        const linkedEmp = (employeeChoices.data || []).find(
+          (emp) => String(emp.id) === String(vars.employe_id || created?.employe_id || '')
+        );
+        saveEmployeeCredential({
+          employeId: vars.employe_id || created?.employe_id || null,
+          entrepriseId: vars.entreprise_id || linkedEmp?.entreprise_id || null,
+          fullName: linkedEmp
+            ? [linkedEmp.prenom, linkedEmp.nom].filter(Boolean).join(' ')
+            : '',
+          email: created?.email || vars.email,
+          shortAlias: String(vars.email || '').endsWith('@employe.local')
+            ? String(vars.email).replace(/@employe\.local$/i, '')
+            : null,
+          password: vars.password,
+        });
+      }
       qc.invalidateQueries({ queryKey: ['utilisateurs'] });
       setModalCreate(false);
       setEmail('');
@@ -160,7 +177,20 @@ export default function UtilisateursScreen() {
 
   const editUserMutation = useMutation({
     mutationFn: ({ id, payload }) => utilisateursApi.update(id, payload),
-    onSuccess: (res) => {
+    onSuccess: (res, vars) => {
+      if ((vars?.payload?.role === ROLES.EMPLOYE || editUser?.role === ROLES.EMPLOYE) && vars?.payload?.password) {
+        const targetEmail = res?.email || editUser?.email || '';
+        saveEmployeeCredential({
+          employeId: res?.employe_id || editUser?.employe_id || null,
+          entrepriseId: vars.payload.entreprise_id || res?.entreprise_id || editUser?.entreprise_id || null,
+          fullName: [editUser?.employe_prenom, editUser?.employe_nom].filter(Boolean).join(' '),
+          email: targetEmail,
+          shortAlias: String(targetEmail).endsWith('@employe.local')
+            ? String(targetEmail).replace(/@employe\.local$/i, '')
+            : null,
+          password: vars.payload.password,
+        });
+      }
       qc.invalidateQueries({ queryKey: ['utilisateurs'] });
       setEditUser(null);
       setEditPassword('');
@@ -401,6 +431,7 @@ export default function UtilisateursScreen() {
       <TextInput
         style={s.input}
         placeholder="Rechercher par e-mail ou entreprise..."
+        placeholderTextColor={colors.textMuted}
         autoCapitalize="none"
         value={search}
         onChangeText={setSearch}
@@ -500,8 +531,8 @@ export default function UtilisateursScreen() {
                       style={[
                         s.actionBtn,
                         {
-                          borderColor: isDesactive ? colors.success : colors.danger,
-                          backgroundColor: isDesactive ? '#E8F5E9' : '#FDECEA',
+                          borderColor: isDesactive ? colors.successBorder : colors.dangerBorder,
+                          backgroundColor: isDesactive ? colors.successSoft : colors.dangerSoft,
                         },
                       ]}
                       onPress={() =>
@@ -514,12 +545,12 @@ export default function UtilisateursScreen() {
                       <Ionicons
                         name="power-outline"
                         size={15}
-                        color={isDesactive ? colors.success : colors.danger}
+                        color={isDesactive ? colors.successText : colors.dangerText}
                       />
                       <Text
                         style={[
                           s.actionText,
-                          { color: isDesactive ? colors.success : colors.danger },
+                          { color: isDesactive ? colors.successText : colors.dangerText },
                         ]}
                       >
                         {isDesactive ? 'Activer' : 'Désactiver'}
@@ -545,6 +576,7 @@ export default function UtilisateursScreen() {
               <TextInput
                 style={s.input}
                 placeholder="Email *"
+                placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 keyboardType="email-address"
                 value={email}
@@ -553,6 +585,7 @@ export default function UtilisateursScreen() {
               <TextInput
                 style={s.input}
                 placeholder="Mot de passe * (8 caractères min.)"
+                placeholderTextColor={colors.textMuted}
                 secureTextEntry
                 value={motDePasse}
                 onChangeText={setMotDePasse}
@@ -720,6 +753,7 @@ export default function UtilisateursScreen() {
                   <TextInput
                     style={s.input}
                     placeholder="Laisser vide pour conserver (8 car. min.)"
+                    placeholderTextColor={colors.textMuted}
                     secureTextEntry
                     value={editPassword}
                     onChangeText={setEditPassword}
@@ -771,7 +805,7 @@ export default function UtilisateursScreen() {
                     disabled={resetAllPermsMutation.isPending}
                     onPress={() => resetAllPermsMutation.mutate({ id: permUser.id, map: permMap })}
                   >
-                    <Ionicons name="refresh" size={14} color="#B45309" />
+                    <Ionicons name="refresh" size={14} color={colors.warningText} />
                     <Text style={s.resetAllText}>
                       Tout aligner sur le rôle ({overrideCount})
                     </Text>
@@ -989,9 +1023,10 @@ const makeSForTheme = () => StyleSheet.create({
     paddingBottom: Platform.OS === 'android' ? 28 : 20,
     maxHeight: '90%',
   },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: '#1a237e', marginBottom: 12, textAlign: 'center' },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: colors.primary, marginBottom: 12, textAlign: 'center' },
   input: {
     backgroundColor: colors.surfaceMuted,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -1022,11 +1057,11 @@ const makeSForTheme = () => StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.warning,
-    backgroundColor: '#FFFBEB',
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.warningSoft,
     marginBottom: 10,
   },
-  resetAllText: { fontSize: 12, fontWeight: '700', color: '#B45309' },
+  resetAllText: { fontSize: 12, fontWeight: '700', color: colors.warningText },
   permRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

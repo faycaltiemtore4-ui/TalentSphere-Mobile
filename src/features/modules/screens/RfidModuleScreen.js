@@ -534,6 +534,7 @@ export default function RfidModuleScreen({
           <TextInput
             style={s.input}
             placeholder="Rechercher nom, matricule, UID badge..."
+            placeholderTextColor={colors.textMuted}
             value={badgeSearch}
             onChangeText={setBadgeSearch}
           />
@@ -631,7 +632,7 @@ export default function RfidModuleScreen({
                             <Text
                               style={[
                                 s.miniBtnText,
-                                { color: st === 'actif' ? '#b45309' : colors.success },
+                                { color: st === 'actif' ? colors.warningText : colors.successText },
                               ]}
                             >
                               {st === 'actif' ? 'Suspendre' : 'Réactiver'}
@@ -681,6 +682,7 @@ export default function RfidModuleScreen({
                 <TextInput
                   style={[s.input, { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontWeight: '700' }]}
                   placeholder="Ex. 04A29C1F"
+                  placeholderTextColor={colors.textMuted}
                   value={uidInput}
                   onChangeText={(txt) => {
                     setUidInput(txt.toUpperCase());
@@ -833,7 +835,7 @@ export default function RfidModuleScreen({
           <Text style={s.kpiValue}>
             {activeBadgesCount}/{scopedEmployees.length}
           </Text>
-          <Text style={[s.kpiSub, { color: '#7C3AED', fontWeight: '600' }]}>Gérer</Text>
+          <Text style={[s.kpiSub, { color: colors.violet, fontWeight: '600' }]}>Gérer</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={s.kpiCard}
@@ -888,44 +890,45 @@ const makeSForTheme = () => StyleSheet.create({
   kpiValue: { fontSize: 18, fontWeight: '700', color: colors.text, marginTop: 2 },
   kpiSub: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
   alertBox: {
-    backgroundColor: '#fffbeb',
+    backgroundColor: colors.warningSoft,
     borderWidth: 1,
-    borderColor: '#fde68a',
+    borderColor: colors.warningBorder,
     borderRadius: radius.md,
     padding: 10,
     marginBottom: 10,
   },
-  alertTitle: { fontSize: 12, fontWeight: '700', color: '#92400e', marginBottom: 6 },
+  alertTitle: { fontSize: 12, fontWeight: '700', color: colors.warningText, marginBottom: 6 },
   unknownChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: '#fcd34d',
+    borderColor: colors.warningBorder,
     borderRadius: radius.sm,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginRight: 8,
   },
   unknownUid: { fontSize: 12, fontWeight: '700', color: colors.text },
-  unknownAction: { fontSize: 11, fontWeight: '700', color: '#7C3AED' },
+  unknownAction: { fontSize: 11, fontWeight: '700', color: colors.violet },
   pendingBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#f5f3ff',
+    backgroundColor: colors.violetSoft,
     borderWidth: 1,
-    borderColor: '#ddd6fe',
+    borderColor: colors.violetBorder,
     borderRadius: radius.sm,
     padding: 10,
     marginBottom: 10,
     gap: 8,
   },
-  pendingText: { fontSize: 12, color: '#4c1d95', flex: 1 },
-  pendingCancel: { fontSize: 12, fontWeight: '700', color: '#7C3AED' },
+  pendingText: { fontSize: 12, color: colors.violetText, flex: 1 },
+  pendingCancel: { fontSize: 12, fontWeight: '700', color: colors.violet },
   input: {
     backgroundColor: colors.card,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -950,8 +953,8 @@ const makeSForTheme = () => StyleSheet.create({
   uidPill: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#4c1d95',
-    backgroundColor: '#f5f3ff',
+    color: colors.violetText,
+    backgroundColor: colors.violetSoft,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
@@ -987,19 +990,19 @@ const makeSForTheme = () => StyleSheet.create({
     padding: 20,
     paddingBottom: Platform.OS === 'android' ? 28 : 20,
   },
-  modalTitle: { fontSize: 19, fontWeight: '700', color: '#1e1b4b', marginBottom: 4 },
+  modalTitle: { fontSize: 19, fontWeight: '700', color: colors.violetText, marginBottom: 4 },
   label: { fontSize: 12, fontWeight: '700', color: colors.textMuted, marginBottom: 6 },
   liveEnrollBox: {
-    backgroundColor: '#f5f3ff',
+    backgroundColor: colors.violetSoft,
     borderWidth: 1,
-    borderColor: '#ddd6fe',
+    borderColor: colors.violetBorder,
     borderRadius: radius.md,
     padding: 10,
     marginBottom: 12,
   },
-  liveEnrollTitle: { fontSize: 12, fontWeight: '700', color: '#4c1d95' },
-  liveEnrollHint: { fontSize: 12, color: '#5b21b6', marginTop: 6 },
-  liveEnrollDone: { fontSize: 12, color: '#166534', fontWeight: '600', marginTop: 6 },
+  liveEnrollTitle: { fontSize: 12, fontWeight: '700', color: colors.violetText },
+  liveEnrollHint: { fontSize: 12, color: colors.violetText, marginTop: 6 },
+  liveEnrollDone: { fontSize: 12, color: colors.successText, fontWeight: '600', marginTop: 6 },
   errorText: { fontSize: 12, color: colors.danger, fontWeight: '600', marginBottom: 8 },
   closeBtn: { padding: 12, alignItems: 'center', marginTop: 4 },
   closeBtnText: { color: colors.danger, fontSize: 15, fontWeight: '700' },

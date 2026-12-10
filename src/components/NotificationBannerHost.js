@@ -2,6 +2,8 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotifications } from '../context/NotificationContext';
+import { getToneStyle } from '../utils/notificationMeta';
+import { colors } from '../theme/colors';
 import { useThemeStyles } from '../theme/useThemeStyles';
 
 const NATURE_ICON = {
@@ -57,7 +59,7 @@ export default function NotificationBannerHost({
       )}
 
       {visible.map((item) => {
-        const pal = item.palette;
+        const pal = getToneStyle(item.tone);
         const iconName =
           item.tone === 'error' && item.nature === 'systeme'
             ? 'alert-circle-outline'
@@ -73,53 +75,53 @@ export default function NotificationBannerHost({
                 : 'Info';
 
         return (
-          <View
-            key={item.id}
-            pointerEvents="auto"
-            style={[
-              s.banner,
-              {
-                backgroundColor: pal.bg,
-                borderColor: pal.border,
-                borderLeftColor: pal.accent,
-              },
-            ]}
-          >
-            <View style={[s.iconBox, { backgroundColor: pal.pillBg }]}>
-              <Ionicons name={iconName} size={17} color={pal.accent} />
-            </View>
-
-            <View style={s.content}>
-              <View style={s.topRow}>
-                <View style={s.metaRow}>
-                  <View style={[s.natureTag, { backgroundColor: pal.pillBg }]}>
-                    <Text style={[s.natureText, { color: pal.pillText }]} numberOfLines={1}>
-                      {item.natureLabel} • {statusWord}
-                    </Text>
-                  </View>
-                  <Text style={[s.timeText, { color: pal.subText }]}>
-                    {formatTime(item.createdAt)}
-                  </Text>
-                </View>
-
-                <TouchableOpacity
-                  onPress={() => dismiss(item.id)}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  style={s.closeBtn}
-                >
-                  <Ionicons name="close" size={16} color={pal.subText} />
-                </TouchableOpacity>
+          <View key={item.id} pointerEvents="auto" style={s.bannerFrame}>
+            <View
+              style={[
+                s.banner,
+                {
+                  backgroundColor: pal.bg,
+                  borderColor: pal.border,
+                  borderLeftColor: pal.accent,
+                },
+              ]}
+            >
+              <View style={[s.iconBox, { backgroundColor: pal.pillBg }]}>
+                <Ionicons name={iconName} size={17} color={pal.accent} />
               </View>
 
-              <Text style={[s.title, { color: pal.text }]} numberOfLines={2}>
-                {item.title}
-              </Text>
+              <View style={s.content}>
+                <View style={s.topRow}>
+                  <View style={s.metaRow}>
+                    <View style={[s.natureTag, { backgroundColor: pal.pillBg }]}>
+                      <Text style={[s.natureText, { color: pal.pillText }]} numberOfLines={1}>
+                        {item.natureLabel} • {statusWord}
+                      </Text>
+                    </View>
+                    <Text style={[s.timeText, { color: pal.subText }]}>
+                      {formatTime(item.createdAt)}
+                    </Text>
+                  </View>
 
-              {!!item.message && (
-                <Text style={[s.message, { color: pal.subText }]} numberOfLines={2}>
-                  {item.message}
+                  <TouchableOpacity
+                    onPress={() => dismiss(item.id)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    style={s.closeBtn}
+                  >
+                    <Ionicons name="close" size={16} color={pal.subText} />
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={[s.title, { color: pal.text }]} numberOfLines={2}>
+                  {item.title}
                 </Text>
-              )}
+
+                {!!item.message && (
+                  <Text style={[s.message, { color: pal.subText }]} numberOfLines={2}>
+                    {item.message}
+                  </Text>
+                )}
+              </View>
             </View>
           </View>
         );
@@ -149,6 +151,15 @@ const makeSForTheme = () => StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
+  bannerFrame: {
+    backgroundColor: colors.card,
+    borderRadius: 10,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
   banner: {
     borderWidth: 1,
     borderLeftWidth: 4,
@@ -158,11 +169,6 @@ const makeSForTheme = () => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.16,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
   },
   iconBox: {
     width: 30,

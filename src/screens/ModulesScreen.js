@@ -84,7 +84,7 @@ export default function ModulesScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#1a237e" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -137,7 +137,7 @@ export default function ModulesScreen() {
       {loadingModules ? (
         <ActivityIndicator
           size="large"
-          color="#1a237e"
+          color={colors.primary}
           style={{ marginTop: 40 }}
         />
       ) : (
@@ -153,8 +153,8 @@ export default function ModulesScreen() {
               <Switch
                 value={item.active}
                 onValueChange={() => toggleModule(item.code, item.active)}
-                trackColor={{ false: "#ccc", true: "#1a237e" }}
-                thumbColor={item.active ? "#fff" : "#f4f3f4"}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={colors.card}
               />
             </View>
           )}
@@ -168,17 +168,17 @@ export default function ModulesScreen() {
 }
 
 const makeStylesForTheme = () => StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f5f5f5", padding: 20 },
-  center: { flex: 1, justifyContent: "center", alignItems: "center" },
+  container: { flex: 1, backgroundColor: colors.background, padding: 20 },
+  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.background },
   title: {
     fontSize: 24,
     fontWeight: "bold",
-    color: "#1a237e",
+    color: colors.primary,
     marginBottom: 5,
   },
-  subtitle: { fontSize: 14, color: "#666", marginBottom: 20 },
+  subtitle: { fontSize: 14, color: colors.textMuted, marginBottom: 20 },
   backButton: { marginBottom: 10 },
-  backText: { fontSize: 16, color: "#1a237e", fontWeight: "bold" },
+  backText: { fontSize: 16, color: colors.primary, fontWeight: "bold" },
   card: {
     backgroundColor: colors.card,
     padding: 20,

@@ -169,13 +169,11 @@ function GenericDashboard({ onNavigateSpace, onInstallTerminal, guideVersion = 0
         </View>
       )}
 
-      {!isEmployee && (
-        <RoleWelcomeGuide
-          onNavigateSpace={onNavigateSpace}
-          onInstallTerminal={onInstallTerminal}
-          guideVersion={guideVersion}
-        />
-      )}
+      <RoleWelcomeGuide
+        onNavigateSpace={onNavigateSpace}
+        onInstallTerminal={onInstallTerminal}
+        guideVersion={guideVersion}
+      />
 
       {(canViewPointages || canViewTerminals) && (
         <View style={s.kpiRow}>
@@ -236,10 +234,10 @@ function GenericDashboard({ onNavigateSpace, onInstallTerminal, guideVersion = 0
           activeOpacity={0.8}
           onPress={() => onNavigateSpace?.('mod_biometrie', 'pointeuses')}
         >
-          <Card style={{ marginTop: 10, backgroundColor: '#FEF2F2', borderColor: '#FECACA' }}>
+          <Card style={{ marginTop: 10, backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="warning-outline" size={17} color="#991B1B" />
-              <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: '#991B1B' }}>
+              <Ionicons name="warning-outline" size={17} color={colors.dangerText} />
+              <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: colors.dangerText }}>
                 {offlineTerms.length} borne(s) hors ligne :{' '}
                 {offlineTerms
                   .slice(0, 2)
@@ -314,16 +312,16 @@ function GenericDashboard({ onNavigateSpace, onInstallTerminal, guideVersion = 0
       )}
 
       <View style={{ gap: 10 }}>
-        {!isEmployee && <Can rule={ACCESS.moduleQrcode}>
+        <Can rule={ACCESS.moduleQrcode}>
           <Button
             title="Pointer avec QR Code & GPS"
             onPress={() => onNavigateSpace?.('mod_qrcode', 'pointer')}
           />
-        </Can>}
+        </Can>
         {!isEmployee && <Can rule={ACCESS.genererBios}>
           <Button
             title="Installer une pointeuse (Assistant BIOS)"
-            style={{ backgroundColor: '#2e7d32' }}
+            style={{ backgroundColor: colors.success }}
             onPress={onInstallTerminal}
           />
         </Can>}

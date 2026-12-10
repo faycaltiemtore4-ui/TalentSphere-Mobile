@@ -466,24 +466,28 @@ export default function SitesDeptsScreen() {
                 <TextInput
                   style={s.input}
                   placeholder="Nom du site *"
+                  placeholderTextColor={colors.textMuted}
                   value={siteNom}
                   onChangeText={setSiteNom}
                 />
                 <TextInput
                   style={s.input}
                   placeholder="Adresse"
+                  placeholderTextColor={colors.textMuted}
                   value={siteAdresse}
                   onChangeText={setSiteAdresse}
                 />
                 <TextInput
                   style={s.input}
                   placeholder="Ville"
+                  placeholderTextColor={colors.textMuted}
                   value={siteVille}
                   onChangeText={setSiteVille}
                 />
                 <TextInput
                   style={s.input}
                   placeholder="Pays"
+                  placeholderTextColor={colors.textMuted}
                   value={sitePays}
                   onChangeText={setSitePays}
                 />
@@ -491,6 +495,7 @@ export default function SitesDeptsScreen() {
                 <TextInput
                   style={s.input}
                   placeholder="Latitude (ex: 12.3714)"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="numeric"
                   value={siteLat}
                   onChangeText={setSiteLat}
@@ -498,6 +503,7 @@ export default function SitesDeptsScreen() {
                 <TextInput
                   style={s.input}
                   placeholder="Longitude (ex: -1.5197)"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="numeric"
                   value={siteLng}
                   onChangeText={setSiteLng}
@@ -505,6 +511,7 @@ export default function SitesDeptsScreen() {
                 <TextInput
                   style={s.input}
                   placeholder="Rayon autorisé en mètres (défaut 100)"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="numeric"
                   value={siteRayon}
                   onChangeText={setSiteRayon}
@@ -542,6 +549,7 @@ export default function SitesDeptsScreen() {
                 <TextInput
                   style={s.input}
                   placeholder="Nom du département *"
+                  placeholderTextColor={colors.textMuted}
                   value={deptNom}
                   onChangeText={setDeptNom}
                 />
@@ -616,9 +624,10 @@ const makeSForTheme = () => StyleSheet.create({
     paddingBottom: Platform.OS === 'android' ? 28 : 20,
     maxHeight: '90%',
   },
-  modalTitle: { fontSize: 19, fontWeight: '700', color: '#1a237e', marginBottom: 14, textAlign: 'center' },
+  modalTitle: { fontSize: 19, fontWeight: '700', color: colors.primary, marginBottom: 14, textAlign: 'center' },
   input: {
     backgroundColor: colors.surfaceMuted,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,

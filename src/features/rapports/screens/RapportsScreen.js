@@ -1009,7 +1009,7 @@ export default function RapportsScreen() {
           disabled={activeRowsCount === 0}
           onPress={handleExportXLSX}
         >
-          <Ionicons name="grid-outline" size={16} color="#0f766e" />
+          <Ionicons name="grid-outline" size={16} color={colors.teal} />
           <Text style={s.exportText}>Excel</Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -1143,6 +1143,7 @@ export default function RapportsScreen() {
           <TextInput
             style={[s.input, { flex: 1, marginBottom: 0 }]}
             placeholder="Date (AAAA-MM-JJ)"
+            placeholderTextColor={colors.textMuted}
             value={date}
             onChangeText={setDate}
           />
@@ -1167,12 +1168,14 @@ export default function RapportsScreen() {
             <TextInput
               style={[s.input, { flex: 1, minWidth: 125 }]}
               placeholder="Du (AAAA-MM-JJ)"
+              placeholderTextColor={colors.textMuted}
               value={startDate}
               onChangeText={setStartDate}
             />
             <TextInput
               style={[s.input, { flex: 1, minWidth: 125 }]}
               placeholder="Au (AAAA-MM-JJ)"
+              placeholderTextColor={colors.textMuted}
               value={endDate}
               onChangeText={setEndDate}
             />
@@ -1239,6 +1242,7 @@ export default function RapportsScreen() {
       <TextInput
         style={s.input}
         placeholder="Rechercher un employé (nom, matricule)..."
+        placeholderTextColor={colors.textMuted}
         value={empSearch}
         onChangeText={setEmpSearch}
       />
@@ -1294,7 +1298,7 @@ export default function RapportsScreen() {
       {activeMissingExits > 0 && statusFilter !== 'sortie_manquante' && (
         <View style={s.anomalyBanner}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-            <Ionicons name="warning-outline" size={16} color="#D97706" />
+            <Ionicons name="warning-outline" size={16} color={colors.warningText} />
             <Text style={s.anomalyText}>
               {activeMissingExits} sortie{activeMissingExits > 1 ? 's' : ''} manquante
               {activeMissingExits > 1 ? 's' : ''}
@@ -1324,7 +1328,7 @@ export default function RapportsScreen() {
             <Text style={s.muted}>Absents</Text>
           </Card>
           <Card style={s.statBox}>
-            <Text style={[s.statMoney, { color: '#15803d' }]}>{dailyBonusStr}</Text>
+            <Text style={[s.statMoney, { color: colors.successText }]}>{dailyBonusStr}</Text>
             <Text style={s.muted}>Bonus fériés</Text>
           </Card>
           <Card style={s.statBox}>
@@ -1345,7 +1349,7 @@ export default function RapportsScreen() {
             </Text>
           </Card>
           <Card style={s.statBox}>
-            <Text style={[s.statMoney, { color: '#15803d' }]}>{periodBonusSupStr}</Text>
+            <Text style={[s.statMoney, { color: colors.successText }]}>{periodBonusSupStr}</Text>
             <Text style={s.muted}>Bonus + H.Sup</Text>
           </Card>
           <Card style={s.statBox}>
@@ -1383,7 +1387,7 @@ export default function RapportsScreen() {
                       {r.retard_minutes > 0 ? ` • Retard : ${r.retard_minutes} min` : ''}
                     </Text>
                     {fin.sortieManquante && (
-                      <Text style={{ fontSize: 11, color: '#b45309', fontWeight: '700', marginTop: 3 }}>
+                      <Text style={{ fontSize: 11, color: colors.warningText, fontWeight: '700', marginTop: 3 }}>
                         ⚠️ Sortie manquante
                       </Text>
                     )}
@@ -1392,7 +1396,7 @@ export default function RapportsScreen() {
                         style={{
                           fontSize: 11,
                           marginTop: 3,
-                          color: fin.retenue > 0 ? colors.danger : fin.bonusFerie > 0 ? '#15803d' : colors.textMuted,
+                          color: fin.retenue > 0 ? colors.danger : fin.bonusFerie > 0 ? colors.successText : colors.textMuted,
                         }}
                       >
                         {fin.detailCalcul}
@@ -1450,9 +1454,9 @@ export default function RapportsScreen() {
                           }}
                         >
                           <Text style={s.justifBtnText}>
-                            r.justification_statut === 'en_attente'
+                            {r.justification_statut === 'en_attente'
                               ? 'Traiter la demande'
-                              : r.est_justifie ? 'Modifier motif' : 'Justifier'
+                              : r.est_justifie ? 'Modifier motif' : 'Justifier'}
                           </Text>
                         </TouchableOpacity>
                       )}
@@ -1514,7 +1518,7 @@ export default function RapportsScreen() {
                       <Badge label="Non défini" tone="neutral" />
                     )}
                     {row.totalBonusFerie > 0 && (
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#15803d' }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: colors.successText }}>
                         +{formatCurrency(row.totalBonusFerie, row.devise)}
                       </Text>
                     )}
@@ -1580,7 +1584,7 @@ export default function RapportsScreen() {
                         {d.retard_minutes > 0 ? ` • Ret. ${d.retard_minutes}m` : ''}
                       </Text>
                       {d.sortieManquante && (
-                        <Text style={{ fontSize: 11, color: '#B45309', fontWeight: '600' }}>
+                        <Text style={{ fontSize: 11, color: colors.warningText, fontWeight: '600' }}>
                           Sortie manquante
                         </Text>
                       )}
@@ -1588,7 +1592,7 @@ export default function RapportsScreen() {
                         <Text
                           style={{
                             fontSize: 11,
-                            color: d.retenue > 0 ? colors.danger : d.bonusFerie > 0 ? '#15803d' : colors.textMuted,
+                            color: d.retenue > 0 ? colors.danger : d.bonusFerie > 0 ? colors.successText : colors.textMuted,
                           }}
                         >
                           {d.detailCalcul}
@@ -1653,6 +1657,7 @@ export default function RapportsScreen() {
               <TextInput
                 style={[s.input, { marginTop: 12 }]}
                 placeholder="Motif (Permission, Maladie, Mission) *"
+                placeholderTextColor={colors.textMuted}
                 value={motif}
                 onChangeText={setMotif}
               />
@@ -1730,6 +1735,7 @@ export default function RapportsScreen() {
               <TextInput
                 style={[s.input, { marginTop: 12 }]}
                 placeholder="Expliquez le motif de votre absence *"
+                placeholderTextColor={colors.textMuted}
                 value={requestMotif}
                 onChangeText={setRequestMotif}
                 multiline
@@ -1804,6 +1810,7 @@ const makeSForTheme = () => StyleSheet.create({
   },
   input: {
     backgroundColor: colors.card,
+    color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -1832,20 +1839,20 @@ const makeSForTheme = () => StyleSheet.create({
     paddingVertical: 8,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: '#FDE68A',
-    backgroundColor: '#FFFBEB',
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.warningSoft,
     marginBottom: 10,
   },
-  anomalyText: { fontSize: 12, fontWeight: '600', color: '#92400E', flex: 1 },
+  anomalyText: { fontSize: 12, fontWeight: '600', color: colors.warningText, flex: 1 },
   anomalyBtn: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: '#F59E0B',
+    borderColor: colors.warningBorder,
     backgroundColor: colors.card,
   },
-  anomalyBtnText: { fontSize: 11, fontWeight: '700', color: '#B45309' },
+  anomalyBtnText: { fontSize: 11, fontWeight: '700', color: colors.warningText },
   statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   statBox: { flexBasis: '47%', flexGrow: 1, minWidth: 130, alignItems: 'center', marginBottom: 0, paddingVertical: 10, paddingHorizontal: 8 },
   statNum: { fontSize: 20, fontWeight: '700' },
