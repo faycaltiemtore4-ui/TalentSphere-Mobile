@@ -112,7 +112,7 @@ function buildGuideConfig(role, ctx, { onNavigateSpace, onInstallTerminal }) {
         },
         {
           title: '2. Pointer sur site ou sur borne',
-          desc: 'Activez la localisation pour le QR Code, ou présentez votre badge/empreinte sur la borne.',
+          desc: 'Scannez le QR Code du site depuis votre téléphone, ou présentez votre badge/empreinte sur la borne.',
           actionLabel: hasQr ? 'Pointer (QR)' : null,
           onAction: () => onNavigateSpace?.('mod_qrcode', 'pointer'),
         },

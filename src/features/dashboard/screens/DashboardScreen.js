@@ -314,7 +314,7 @@ function GenericDashboard({ onNavigateSpace, onInstallTerminal, guideVersion = 0
       <View style={{ gap: 10 }}>
         {(isAllowed(ACCESS.moduleQrcode, ctx) || (isEmployee && modules.length === 0)) && (
           <Button
-            title="Pointer avec QR Code & GPS"
+            title="Pointer avec QR Code"
             onPress={() => onNavigateSpace?.('mod_qrcode', 'pointer')}
           />
         )}
