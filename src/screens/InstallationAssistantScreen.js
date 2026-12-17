@@ -32,8 +32,12 @@ export default function InstallationAssistantScreen({ route, navigation }) {
 
   const qc = useQueryClient();
   const { entrepriseId: initialEntrepriseId } = route.params || {};
-  const { token, user } = useAuth();
+  const { token, user, permissions } = useAuth();
   const canSignPv = user?.role === ROLES.SUPERADMIN || user?.role === ROLES.TECHNICIEN;
+  // Le code BIOS relève du superadmin : le technicien installe (sites,
+  // départements, appairage, enrôlements) mais ne génère pas les codes.
+  const canGenerateBios =
+    user?.role === ROLES.SUPERADMIN || Number(permissions?.generer_bios ?? 0) >= 2;
   const { selectedEntId, selectEntreprise } = useScope();
 
   const [step, setStep] = useState(1);
@@ -372,27 +376,47 @@ export default function InstallationAssistantScreen({ route, navigation }) {
             <Text style={styles.backText}>← Retour</Text>
           </TouchableOpacity>
           <Text style={styles.title}>3. Département (facultatif)</Text>
-          <Text style={styles.hintSub}>
-            Une pointeuse est rattachée au site. Vous pouvez générer le code BIOS directement pour le site entier ou choisir un département.
-          </Text>
-          <TouchableOpacity
-            style={[styles.copyButton, { marginBottom: 12 }]}
-            onPress={() => handleGenerateCode(null)}
-          >
-            <Text style={styles.copyButtonText}>⚡ Générer pour le site (sans département)</Text>
-          </TouchableOpacity>
-          {departements.map((dept) => (
-            <TouchableOpacity
-              key={dept.id}
-              style={[
-                styles.card,
-                selectedDepartement === dept.id && styles.cardSelected,
-              ]}
-              onPress={() => handleGenerateCode(dept.id)}
-            >
-              <Text style={styles.cardTitle}>{dept.nom}</Text>
-            </TouchableOpacity>
-          ))}
+          {canGenerateBios ? (
+            <>
+              <Text style={styles.hintSub}>
+                Une pointeuse est rattachée au site. Vous pouvez générer le code BIOS directement pour le site entier ou choisir un département.
+              </Text>
+              <TouchableOpacity
+                style={[styles.copyButton, { marginBottom: 12 }]}
+                onPress={() => handleGenerateCode(null)}
+              >
+                <Text style={styles.copyButtonText}>⚡ Générer pour le site (sans département)</Text>
+              </TouchableOpacity>
+              {departements.map((dept) => (
+                <TouchableOpacity
+                  key={dept.id}
+                  style={[
+                    styles.card,
+                    selectedDepartement === dept.id && styles.cardSelected,
+                  ]}
+                  onPress={() => handleGenerateCode(dept.id)}
+                >
+                  <Text style={styles.cardTitle}>{dept.nom}</Text>
+                </TouchableOpacity>
+              ))}
+            </>
+          ) : (
+            <>
+              <Text style={styles.hintSub}>
+                Le code BIOS est généré par le superadmin : il a été informé de la création du site et génère le code de la pointeuse. Une fois le code reçu, saisissez-le dans la pointeuse pour poursuivre l&apos;installation (Wi-Fi, MQTT, appairage).
+              </Text>
+              {departements.length > 0 && (
+                <View style={{ marginBottom: 8 }}>
+                  <Text style={styles.cardSubtitle}>Départements du site :</Text>
+                  {departements.map((dept) => (
+                    <View key={dept.id} style={styles.card}>
+                      <Text style={styles.cardTitle}>{dept.nom}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </>
+          )}
           <TouchableOpacity
             style={styles.addButton}
             onPress={() => setModalDeptVisible(true)}
@@ -415,10 +439,10 @@ export default function InstallationAssistantScreen({ route, navigation }) {
             <Text style={styles.instructionsTitle}>Instructions :</Text>
             <Text style={styles.instructionsText}>
               1. Allumez la pointeuse.{"\n"}
-              2. Connectez-vous au Wi-Fi "presense-fp".{"\n"}
+              2. Connectez-vous au Wi-Fi &quot;presense-fp&quot;.{"\n"}
               3. Ouvrez le portail sur 192.168.4.1.{"\n"}
               4. Saisissez le code BIOS : {generatedCode.serial}.{"\n"}
-              5. Remplissez le Wi-Fi et l'accès MQTT.{"\n"}
+              5. Remplissez le Wi-Fi et l&apos;accès MQTT.{"\n"}
               6. La pointeuse se connectera automatiquement.
             </Text>
           </View>

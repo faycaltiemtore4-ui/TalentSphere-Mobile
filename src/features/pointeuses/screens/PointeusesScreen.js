@@ -317,11 +317,13 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
             {moduleFilter === 'rfid' ? 'Lecteurs RFID' : 'Pointeuses biométriques'}
           </Text>
           <Text style={s.muted}>
-            {isGlobal
+            {isSuperAdmin
               ? "Aucune entreprise n'a encore activé ce module. Activez-le dans Administration > Équipements & Licences."
-              : "Ce module n'est pas activé sur votre entreprise. Contactez votre administrateur."}
+              : isGlobal
+                ? "Aucune entreprise n'a encore activé ce module. Demandez au superadmin de l'activer."
+                : "Ce module n'est pas activé sur votre entreprise. Contactez votre administrateur."}
           </Text>
-          {isGlobal && onNavigateAdmin && (
+          {isSuperAdmin && onNavigateAdmin && (
             <Button
               title="Ouvrir Équipements & Licences"
               onPress={onNavigateAdmin}
@@ -411,7 +413,20 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
               <Text style={[s.installBtnText, { color: colors.primary }]}>PV Client</Text>
             </TouchableOpacity>
           )}
-          <Can rule={isRfidMode && onNavigateAdmin ? ACCESS.equipements : ACCESS.genererBios}>
+          <Can
+            rule={
+              isRfidMode && onNavigateAdmin
+                ? ACCESS.equipements
+                : {
+                    // Le technicien garde l'accès à l'assistant d'installation
+                    // (sites, départements, appairage) même sans droit BIOS.
+                    anyOf: [
+                      { permission: 'generer_bios', niveau: 2 },
+                      { roles: [ROLES.TECHNICIEN] },
+                    ],
+                  }
+            }
+          >
             <TouchableOpacity
               style={[s.installBtn, isRfidMode && { backgroundColor: '#7C3AED' }]}
               onPress={() => {
