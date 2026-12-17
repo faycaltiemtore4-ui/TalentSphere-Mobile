@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, View, Text, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import SearchableEnterpriseSelect from '../../../components/ui/SearchableEnterpr
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import { isTerminalOnline } from '../../../utils/terminalUtils';
+import InstallationPvModal from '../../../components/InstallationPvModal';
 import { colors } from '../../../theme/colors';
 import { spacing, radius } from '../../../theme/spacing';
 import { useThemeStyles } from '../../../theme/useThemeStyles';
@@ -56,10 +57,11 @@ function formatScanTime(raw) {
 }
 
 export default function SuperAdminDashboard({ onNavigateSpace, onInstallTerminal }) {
-  s = useThemeStyles(makeSForTheme);
+  const s = useThemeStyles(makeSForTheme);
 
   const { user } = useAuth();
   const { selectedEntId, selectEntreprise } = useScope();
+  const [pvOpen, setPvOpen] = useState(false);
   const todayStr = getLocalTodayStr();
   const todayReadable = useMemo(
     () =>
@@ -102,13 +104,13 @@ export default function SuperAdminDashboard({ onNavigateSpace, onInstallTerminal
       }
     },
     retry: false,
-    refetchInterval: 60000,
+    refetchInterval: 120000,
   });
 
   const pointeusesQuery = useQuery({
     queryKey: ['dashboard-pointeuses'],
     queryFn: () => pointeusesApi.list().catch(() => []),
-    refetchInterval: 30000,
+    refetchInterval: 120000,
   });
 
   const todayPointagesQuery = useQuery({
@@ -118,14 +120,14 @@ export default function SuperAdminDashboard({ onNavigateSpace, onInstallTerminal
         const res = await pointagesApi.list({
           entreprise_id: activeEntId || undefined,
           date: todayStr,
-          limit: 200,
+          limit: 500,
         });
         return res?.items || [];
       } catch {
         return [];
       }
     },
-    refetchInterval: 30000,
+    refetchInterval: 120000,
   });
 
   const employesLookupQuery = useQuery({
@@ -147,7 +149,7 @@ export default function SuperAdminDashboard({ onNavigateSpace, onInstallTerminal
       }
     },
     retry: false,
-    refetchInterval: 60000,
+    refetchInterval: 120000,
   });
 
   const activityLogs = useQuery({
@@ -532,6 +534,22 @@ export default function SuperAdminDashboard({ onNavigateSpace, onInstallTerminal
         </TouchableOpacity>
       </View>
 
+      <TouchableOpacity
+        style={[
+          s.actionBtnOutline,
+          {
+            marginBottom: spacing.sm,
+            backgroundColor: colors.accentSurface,
+            borderColor: colors.primary,
+          },
+        ]}
+        onPress={() => setPvOpen(true)}
+      >
+        <Text style={[s.actionBtnText, { color: colors.primary, fontWeight: '700' }]}>
+          PV & Recette d&apos;installation client
+        </Text>
+      </TouchableOpacity>
+
       {/* Derniers pointages du jour */}
       <Card style={{ marginTop: 4 }}>
         <View style={s.alertHeader}>
@@ -619,6 +637,12 @@ export default function SuperAdminDashboard({ onNavigateSpace, onInstallTerminal
           ))}
         </Card>
       )}
+
+      <InstallationPvModal
+        visible={pvOpen}
+        onClose={() => setPvOpen(false)}
+        initialEntrepriseId={activeEntId || ''}
+      />
     </ScrollView>
   );
 }
@@ -707,4 +731,3 @@ const makeSForTheme = () => StyleSheet.create({
   logText: { color: colors.text, fontWeight: '500', fontSize: 13, flexShrink: 1 },
   logDate: { color: colors.textMuted, fontSize: 11 },
 });
-let s = makeSForTheme();

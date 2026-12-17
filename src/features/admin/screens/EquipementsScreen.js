@@ -19,7 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEntreprises } from '../../entreprises/hooks';
 import { useEntrepriseModules, useToggleModule } from '../../modules/hooks';
 import { pointeusesApi } from '../../pointeuses/api';
-import { MODULE_REGISTRY, DEVICE_TYPE_LABELS } from '../../../modules/registry';
+import { MODULE_REGISTRY, DEVICE_TYPE_LABELS, normalizeModuleCode } from '../../../modules/registry';
 import { buildSiteQrPayload } from '../../../utils/deviceGeo';
 import { useScope, useResolvedEntId, sortByLatest, pickLatestId } from '../../../context/ScopeContext';
 import Card from '../../../components/ui/Card';
@@ -45,7 +45,7 @@ function formatLastSeen(ts) {
 }
 
 export default function EquipementsScreen({ onNavigateSpace }) {
-  s = useThemeStyles(makeSForTheme);
+  const s = useThemeStyles(makeSForTheme);
 
   const qc = useQueryClient();
   const { selectEntreprise } = useScope();
@@ -99,6 +99,10 @@ export default function EquipementsScreen({ onNavigateSpace }) {
     mutationFn: (payload) => pointeusesApi.create(payload),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['rfid-readers'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses-for-enrol'] });
+      qc.invalidateQueries({ queryKey: ['modules-all-pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['org-pointeuses'] });
       setProvisionResult({
         type: selectedModCode,
         serial: data.serial,
@@ -126,6 +130,10 @@ export default function EquipementsScreen({ onNavigateSpace }) {
     mutationFn: ({ id, payload }) => pointeusesApi.update(id, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['rfid-readers'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses-for-enrol'] });
+      qc.invalidateQueries({ queryKey: ['modules-all-pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['org-pointeuses'] });
       setEditDevice(null);
       Alert.alert('Succès', 'Équipement mis à jour');
     },
@@ -165,7 +173,12 @@ export default function EquipementsScreen({ onNavigateSpace }) {
   const devices = devicesQuery.data || [];
   const selectedSiteObj = sites.find((s) => String(s.id) === String(siteId));
 
-  const isModuleEnabled = (code) => Boolean(catalogue.find((c) => c.code === code)?.active);
+  const resolveModuleItem = (code) => {
+    const target = normalizeModuleCode(code) || code;
+    return catalogue.find((c) => (normalizeModuleCode(c.code) || c.code) === target);
+  };
+
+  const isModuleEnabled = (code) => Boolean(resolveModuleItem(code)?.active);
 
   const copyValue = async (val, label) => {
     if (!val) return;
@@ -175,8 +188,9 @@ export default function EquipementsScreen({ onNavigateSpace }) {
 
   const handleToggle = (code) => {
     const nextEnable = !isModuleEnabled(code);
+    const apiCode = resolveModuleItem(code)?.code || code;
     toggleModule.mutate(
-      { code, enable: nextEnable },
+      { code: apiCode, enable: nextEnable },
       {
         onSuccess: () =>
           notify({
@@ -202,7 +216,8 @@ export default function EquipementsScreen({ onNavigateSpace }) {
 
     if (!isModuleEnabled(selectedModCode)) {
       try {
-        await toggleModule.mutateAsync({ code: selectedModCode, enable: true });
+        const apiCode = resolveModuleItem(selectedModCode)?.code || selectedModCode;
+        await toggleModule.mutateAsync({ code: apiCode, enable: true });
       } catch {
         // Continue silently
       }
@@ -215,6 +230,7 @@ export default function EquipementsScreen({ onNavigateSpace }) {
           site_id: siteId,
           departement_id: deptId,
           nom: deviceNom.trim() || `QR ${selectedSiteObj.nom}`,
+          device_type: 'qrcode_site',
           type_appareil: 'qrcode_site',
         });
       } else {
@@ -235,6 +251,7 @@ export default function EquipementsScreen({ onNavigateSpace }) {
       nom:
         deviceNom.trim() ||
         (selectedModCode === 'rfid' ? 'Lecteur RFID' : 'Pointeuse Biométrique'),
+      device_type: selectedModCode,
       type_appareil: selectedModCode,
     });
   };
@@ -475,7 +492,7 @@ export default function EquipementsScreen({ onNavigateSpace }) {
             <Text style={s.muted}>Aucun équipement enregistré.</Text>
           ) : (
             devices.map((d) => {
-              const typeKey = d.type_appareil || 'biometrie';
+              const typeKey = d.device_type || d.type_appareil || 'biometrie';
               const siteObj = siteMap[String(d.site_id)];
               const siteNom = d.site_nom || siteObj?.nom;
               const deptNom = d.departement_nom || deptMap[String(d.departement_id)]?.nom;
@@ -760,4 +777,3 @@ const makeSForTheme = () => StyleSheet.create({
   modalCard: { backgroundColor: colors.card, borderRadius: 14, padding: 18, maxHeight: '90%' },
   modalTitle: { fontSize: 17, fontWeight: '700', color: colors.text, marginBottom: 12 },
 });
-let s = makeSForTheme();

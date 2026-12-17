@@ -22,6 +22,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { PERMISSIONS, NIVEAU } from '../../../config/permissions';
 import { ROLES } from '../../../config/roles';
 import { useScope, useResolvedEntId } from '../../../context/ScopeContext';
+import { useScope as useAuthScope } from '../../../hooks/useScope';
 import SearchableEnterpriseSelect from '../../../components/ui/SearchableEnterpriseSelect';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
@@ -34,7 +35,7 @@ import { spacing, radius } from '../../../theme/spacing';
 import { useThemeStyles } from '../../../theme/useThemeStyles';
 
 export default function SitesDeptsScreen() {
-  s = useThemeStyles(makeSForTheme);
+  const s = useThemeStyles(makeSForTheme);
 
   const qc = useQueryClient();
   const { user } = useAuth();
@@ -44,6 +45,7 @@ export default function SitesDeptsScreen() {
     hasCreateSitesPermission && ![ROLES.ADMIN, ROLES.RH, 'gerant'].includes(user?.role);
   const canWriteDepts = usePermission(PERMISSIONS.GERER_DEPARTEMENTS, NIVEAU.ECRITURE);
   const { selectEntreprise } = useScope();
+  const { siteIds, isRestrictedToSites } = useAuthScope();
 
   const entreprises = useEntreprises();
   const entList = entreprises.data || [];
@@ -111,6 +113,25 @@ export default function SitesDeptsScreen() {
     [horairesQuery.data, horaireScopeMap]
   );
 
+  const allowedSiteSet = useMemo(
+    () => (isRestrictedToSites && Array.isArray(siteIds) ? new Set(siteIds.map(String)) : null),
+    [isRestrictedToSites, siteIds]
+  );
+  const sites = useMemo(() => {
+    const raw = sitesQuery.data || [];
+    if (!allowedSiteSet) return raw;
+    return raw.filter((st) => allowedSiteSet.has(String(st.id)));
+  }, [sitesQuery.data, allowedSiteSet]);
+
+  useEffect(() => {
+    if (!isRestrictedToSites) return;
+    if (sites.length === 1 && (!selectedSite || String(selectedSite.id) !== String(sites[0].id))) {
+      setSelectedSite(sites[0]);
+    } else if (selectedSite && allowedSiteSet && !allowedSiteSet.has(String(selectedSite.id))) {
+      setSelectedSite(null);
+    }
+  }, [isRestrictedToSites, sites, selectedSite, allowedSiteSet]);
+
   const saveSiteMutation = useMutation({
     mutationFn: ({ id, payload }) =>
       id ? pointeusesApi.updateSite(id, payload) : pointeusesApi.createSite(payload),
@@ -121,6 +142,17 @@ export default function SitesDeptsScreen() {
       qc.invalidateQueries({ queryKey: ['horaire-form-sites'] });
       qc.invalidateQueries({ queryKey: ['scope-sites'] });
       qc.invalidateQueries({ queryKey: ['eq-sites'] });
+      qc.invalidateQueries({ queryKey: ['qr-sites'] });
+      qc.invalidateQueries({ queryKey: ['pv-sites'] });
+      qc.invalidateQueries({ queryKey: ['user-scope-sites'] });
+      qc.invalidateQueries({ queryKey: ['bulk-sites'] });
+      qc.invalidateQueries({ queryKey: ['import-sites'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['org-pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses-for-enrol'] });
+      qc.invalidateQueries({ queryKey: ['rfid-readers'] });
+      qc.invalidateQueries({ queryKey: ['employes'] });
+      qc.invalidateQueries({ queryKey: ['org-employes'] });
       setSiteModalOpen(false);
       setEditingSite(null);
       if (selectedSite && vars.id === selectedSite.id) setSelectedSite(saved);
@@ -151,6 +183,17 @@ export default function SitesDeptsScreen() {
       qc.invalidateQueries({ queryKey: ['horaire-form-sites'] });
       qc.invalidateQueries({ queryKey: ['scope-sites'] });
       qc.invalidateQueries({ queryKey: ['eq-sites'] });
+      qc.invalidateQueries({ queryKey: ['qr-sites'] });
+      qc.invalidateQueries({ queryKey: ['pv-sites'] });
+      qc.invalidateQueries({ queryKey: ['user-scope-sites'] });
+      qc.invalidateQueries({ queryKey: ['bulk-sites'] });
+      qc.invalidateQueries({ queryKey: ['import-sites'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['org-pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses-for-enrol'] });
+      qc.invalidateQueries({ queryKey: ['rfid-readers'] });
+      qc.invalidateQueries({ queryKey: ['employes'] });
+      qc.invalidateQueries({ queryKey: ['org-employes'] });
       if (selectedSite?.id === id) setSelectedSite(null);
       markLocalEntityMutation('site', id);
       notify({
@@ -179,7 +222,14 @@ export default function SitesDeptsScreen() {
       qc.invalidateQueries({ queryKey: ['horaire-form-depts'] });
       qc.invalidateQueries({ queryKey: ['scope-depts'] });
       qc.invalidateQueries({ queryKey: ['eq-depts'] });
+      qc.invalidateQueries({ queryKey: ['eq-all-depts'] });
       qc.invalidateQueries({ queryKey: ['horaire-ent-depts'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['org-pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses-for-enrol'] });
+      qc.invalidateQueries({ queryKey: ['rfid-readers'] });
+      qc.invalidateQueries({ queryKey: ['employes'] });
+      qc.invalidateQueries({ queryKey: ['org-employes'] });
       setDeptModalOpen(false);
       setEditingDept(null);
       setDeptNom('');
@@ -206,6 +256,19 @@ export default function SitesDeptsScreen() {
     mutationFn: (id) => pointeusesApi.deleteDepartement(id),
     onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: ['depts-org', selectedSite?.id] });
+      qc.invalidateQueries({ queryKey: ['depts-move'] });
+      qc.invalidateQueries({ queryKey: ['emp-form-depts'] });
+      qc.invalidateQueries({ queryKey: ['horaire-form-depts'] });
+      qc.invalidateQueries({ queryKey: ['scope-depts'] });
+      qc.invalidateQueries({ queryKey: ['eq-depts'] });
+      qc.invalidateQueries({ queryKey: ['eq-all-depts'] });
+      qc.invalidateQueries({ queryKey: ['horaire-ent-depts'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['org-pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses-for-enrol'] });
+      qc.invalidateQueries({ queryKey: ['rfid-readers'] });
+      qc.invalidateQueries({ queryKey: ['employes'] });
+      qc.invalidateQueries({ queryKey: ['org-employes'] });
       markLocalEntityMutation('departement', id);
       notify({
         nature: 'departement',
@@ -277,7 +340,6 @@ export default function SitesDeptsScreen() {
     return <ErrorState message={sitesQuery.error.message} onRetry={sitesQuery.refetch} />;
   }
 
-  const sites = sitesQuery.data || [];
   const depts = deptsQuery.data || [];
 
   return (
@@ -637,4 +699,3 @@ const makeSForTheme = () => StyleSheet.create({
   closeBtn: { padding: 14, alignItems: 'center' },
   closeBtnText: { color: colors.danger, fontSize: 15, fontWeight: '700' },
 });
-let s = makeSForTheme();

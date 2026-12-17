@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEntreprisesWithModules } from '../../entreprises/hooks';
 import { useEntrepriseModules, useToggleModule } from '../hooks';
 import { pointeusesApi } from '../../pointeuses/api';
-import { MODULE_REGISTRY } from '../../../modules/registry';
+import { MODULE_REGISTRY, normalizeModuleCode } from '../../../modules/registry';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import { Loading, EmptyState, ErrorState } from '../../../components/feedback/States';
@@ -32,6 +32,7 @@ function mapDeviceTypeToModule(typeAppareil) {
 }
 
 function EntrepriseModules({ entreprise, deviceCountsByMod }) {
+  const s = useThemeStyles(makeSForTheme);
   const { data: catalogue = [], isLoading, error } = useEntrepriseModules(entreprise.id);
   const toggle = useToggleModule(entreprise.id);
 
@@ -58,7 +59,8 @@ function EntrepriseModules({ entreprise, deviceCountsByMod }) {
   };
 
   const handleToggle = (m, enable) => {
-    const attached = deviceCountsByMod[m.code] || 0;
+    const modKey = normalizeModuleCode(m.code) || m.code;
+    const attached = deviceCountsByMod[modKey] || 0;
     if (!enable && attached > 0) {
       Alert.alert(
         'Équipements rattachés',
@@ -90,7 +92,8 @@ function EntrepriseModules({ entreprise, deviceCountsByMod }) {
         <Text style={s.muted}>Aucun module configuré</Text>
       ) : (
         catalogue.map((m) => {
-          const attached = deviceCountsByMod[m.code] || 0;
+          const modKey = normalizeModuleCode(m.code) || m.code;
+          const attached = deviceCountsByMod[modKey] || 0;
           return (
             <View key={m.code} style={s.modRow}>
               <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
@@ -116,7 +119,7 @@ function EntrepriseModules({ entreprise, deviceCountsByMod }) {
 }
 
 export default function ModulesScreen() {
-  s = useThemeStyles(makeSForTheme);
+  const s = useThemeStyles(makeSForTheme);
 
   const { data = [], isLoading, error, refetch, isRefetching } = useEntreprisesWithModules();
   const [search, setSearch] = useState('');
@@ -139,7 +142,7 @@ export default function ModulesScreen() {
       const entId = String(p.entreprise_id || '');
       if (!entId) continue;
       if (!map[entId]) map[entId] = {};
-      const code = mapDeviceTypeToModule(p.type_appareil);
+      const code = mapDeviceTypeToModule(p.device_type || p.type_appareil);
       map[entId][code] = (map[entId][code] || 0) + 1;
     }
     return map;
@@ -316,4 +319,3 @@ const makeSForTheme = () => StyleSheet.create({
   muted: { fontSize: 13, color: colors.textMuted },
   errorText: { fontSize: 13, color: colors.danger },
 });
-let s = makeSForTheme();

@@ -20,11 +20,15 @@ import { pointeusesApi } from '../api';
 import { employesApi } from '../../employes/api';
 import { useEntreprisesWithModules } from '../../entreprises/hooks';
 import { useAuth } from '../../../hooks/useAuth';
+import { usePermission } from '../../../hooks/usePermission';
 import { ROLES } from '../../../config/roles';
+import { PERMISSIONS, NIVEAU } from '../../../config/permissions';
 import client from '../../../services/http/client';
 import Can from '../../../components/Can';
 import { ACCESS } from '../../../config/access';
+import { normalizeModuleCode } from '../../../modules/registry';
 import { useScope, useResolvedEntId } from '../../../context/ScopeContext';
+import { useScope as useAuthScope } from '../../../hooks/useScope';
 import ModuleScopeBar from '../../../components/ModuleScopeBar';
 import SearchableEnterpriseSelect from '../../../components/ui/SearchableEnterpriseSelect';
 import Card from '../../../components/ui/Card';
@@ -33,29 +37,36 @@ import Button from '../../../components/ui/Button';
 import { Loading, EmptyState, ErrorState } from '../../../components/feedback/States';
 import { notify, markLocalEntityMutation } from '../../../utils/notifyBus';
 import { isTerminalOnline, getTerminalAnomalies } from '../../../utils/terminalUtils';
+import InstallationPvModal from '../../../components/InstallationPvModal';
 import { colors } from '../../../theme/colors';
 import { spacing, radius } from '../../../theme/spacing';
 import { useThemeStyles } from '../../../theme/useThemeStyles';
 
 export default function PointeusesScreen({ navigation, moduleFilter = '', onNavigateAdmin }) {
-  s = useThemeStyles(makeSForTheme);
+  const s = useThemeStyles(makeSForTheme);
 
   const qc = useQueryClient();
   const { user } = useAuth();
   const isSuperAdmin = user?.role === ROLES.SUPERADMIN;
+  const isGlobal = [ROLES.SUPERADMIN, ROLES.TECHNICIEN].includes(user?.role);
+  const canWritePointeuses = usePermission(PERMISSIONS.GERER_POINTEUSES, NIVEAU.ECRITURE);
+  const canSignPv = isSuperAdmin || user?.role === ROLES.TECHNICIEN;
   const isRfidMode = moduleFilter === 'rfid';
   const isRfidDevice = (dev) =>
-    isRfidMode || String(dev?.type_appareil || '').toLowerCase() === 'rfid';
+    isRfidMode || String(dev?.device_type || dev?.type_appareil || '').toLowerCase() === 'rfid';
   const { selectedSiteId, selectedDeptId } = useScope();
+  const { siteIds, isRestrictedToSites } = useAuthScope();
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
+  const [revealedPairingIds, setRevealedPairingIds] = useState({});
   const [renameVal, setRenameVal] = useState('');
   const [moveEntrepriseId, setMoveEntrepriseId] = useState('');
   const [moveSiteId, setMoveSiteId] = useState('');
   const [moveDeptId, setMoveDeptId] = useState('');
   const [syncTargetId, setSyncTargetId] = useState('');
   const [confirmAction, setConfirmAction] = useState('');
+  const [pvOpen, setPvOpen] = useState(false);
 
   const pointeuses = useQuery({
     queryKey: ['pointeuses'],
@@ -99,6 +110,11 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
     mutationFn: ({ id, payload }) => pointeusesApi.update(id, payload),
     onSuccess: (updated, vars) => {
       qc.invalidateQueries({ queryKey: ['pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['rfid-readers'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses-for-enrol'] });
+      qc.invalidateQueries({ queryKey: ['modules-all-pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['org-pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['entreprises'] });
       if (selected) setSelected((prev) => ({ ...prev, ...updated }));
       markLocalEntityMutation('equipement', vars.id);
       notify({
@@ -187,13 +203,17 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
     onSuccess: (_, id) => {
       markLocalEntityMutation('equipement', id);
       qc.invalidateQueries({ queryKey: ['pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['rfid-readers'] });
+      qc.invalidateQueries({ queryKey: ['pointeuses-for-enrol'] });
+      qc.invalidateQueries({ queryKey: ['modules-all-pointeuses'] });
+      qc.invalidateQueries({ queryKey: ['org-pointeuses'] });
       setConfirmAction('');
       const oldName = selected?.nom || selected?.serial || '';
       setSelected(null);
       notify({
         nature: 'equipement',
         tone: 'warning',
-        title: 'Pointeuse supprimée',
+        title: 'Pointeuse archivée',
         message: oldName,
       });
     },
@@ -279,24 +299,55 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
     },
   });
 
-  if (pointeuses.isLoading) return <Loading />;
+  if (
+    pointeuses.isLoading ||
+    (Boolean(moduleFilter) && (entreprises.isLoading || entreprises.isModulesLoading))
+  ) {
+    return <Loading />;
+  }
   if (pointeuses.error) {
     return <ErrorState message={pointeuses.error.message} onRetry={pointeuses.refetch} />;
   }
 
+  if (moduleFilter && subscribedEnts.length === 0) {
+    return (
+      <View style={s.container}>
+        <Card>
+          <Text style={s.cardTitle}>
+            {moduleFilter === 'rfid' ? 'Lecteurs RFID' : 'Pointeuses biométriques'}
+          </Text>
+          <Text style={s.muted}>
+            {isGlobal
+              ? "Aucune entreprise n'a encore activé ce module. Activez-le dans Administration > Équipements & Licences."
+              : "Ce module n'est pas activé sur votre entreprise. Contactez votre administrateur."}
+          </Text>
+          {isGlobal && onNavigateAdmin && (
+            <Button
+              title="Ouvrir Équipements & Licences"
+              onPress={onNavigateAdmin}
+              style={{ marginTop: 12 }}
+            />
+          )}
+        </Card>
+      </View>
+    );
+  }
+
   const rawList = pointeuses.data || [];
   const subscribedEntIds = new Set(subscribedEnts.map((e) => String(e.id)));
+  const allowedSiteSet =
+    isRestrictedToSites && Array.isArray(siteIds) ? new Set(siteIds.map(String)) : null;
 
   const list = rawList.filter((p) => {
     if (moduleFilter) {
-      const pType = String(p.type_appareil || 'biometrie').toLowerCase();
-      if (moduleFilter === 'biometrie' && pType !== 'biometrie') return false;
-      if (moduleFilter !== 'biometrie' && pType !== moduleFilter) return false;
+      const pMod = normalizeModuleCode(p.device_type || p.type_appareil || 'biometrie') || 'biometrie';
+      if (pMod !== moduleFilter) return false;
       if (!entreprises.isModulesLoading && p.entreprise_id && !subscribedEntIds.has(String(p.entreprise_id))) {
         return false;
       }
     }
     if (effectiveEntId && String(p.entreprise_id) !== String(effectiveEntId)) return false;
+    if (allowedSiteSet && (p.site_id == null || !allowedSiteSet.has(String(p.site_id)))) return false;
     if (selectedSiteId && String(p.site_id) !== String(selectedSiteId)) return false;
     if (selectedDeptId && String(p.departement_id) !== String(selectedDeptId)) return false;
     return true;
@@ -316,7 +367,7 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
     if (filter === 'anomalies' && issues.length === 0) return false;
     if (search.trim()) {
       const q = search.toLowerCase();
-      const hay = `${p.nom || ''} ${p.serial || p.code_bios || ''} ${p.pairing_code || ''} ${p.entreprise_nom || ''} ${p.site_nom || ''}`.toLowerCase();
+      const hay = `${p.nom || ''} ${p.serial || p.code_bios || ''} ${p.entreprise_nom || ''} ${p.site_nom || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -350,21 +401,32 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
             {onlineCount} en ligne / {offlineCount} hors ligne
           </Text>
         </View>
-        <Can rule={isRfidMode && onNavigateAdmin ? ACCESS.equipements : ACCESS.genererBios}>
-          <TouchableOpacity
-            style={[s.installBtn, isRfidMode && { backgroundColor: '#7C3AED' }]}
-            onPress={() => {
-              if (isRfidMode && onNavigateAdmin) {
-                onNavigateAdmin();
-              } else {
-                navigation.navigate('InstallationAssistant');
-              }
-            }}
-          >
-            <Ionicons name="add" size={16} color="#fff" />
-            <Text style={s.installBtnText}>{isRfidMode ? 'Ajouter' : 'Installer'}</Text>
-          </TouchableOpacity>
-        </Can>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {canSignPv && (
+            <TouchableOpacity
+              style={[s.installBtn, { backgroundColor: colors.accentSurface, borderWidth: 1, borderColor: colors.primary }]}
+              onPress={() => setPvOpen(true)}
+            >
+              <Ionicons name="clipboard-outline" size={15} color={colors.primary} />
+              <Text style={[s.installBtnText, { color: colors.primary }]}>PV Client</Text>
+            </TouchableOpacity>
+          )}
+          <Can rule={isRfidMode && onNavigateAdmin ? ACCESS.equipements : ACCESS.genererBios}>
+            <TouchableOpacity
+              style={[s.installBtn, isRfidMode && { backgroundColor: '#7C3AED' }]}
+              onPress={() => {
+                if (isRfidMode && onNavigateAdmin) {
+                  onNavigateAdmin();
+                } else {
+                  navigation.navigate('InstallationAssistant');
+                }
+              }}
+            >
+              <Ionicons name="add" size={16} color="#fff" />
+              <Text style={s.installBtnText}>{isRfidMode ? 'Ajouter' : 'Installer'}</Text>
+            </TouchableOpacity>
+          </Can>
+        </View>
       </View>
 
       <ModuleScopeBar
@@ -458,7 +520,7 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                     </View>
                     <Text style={[s.serial, { color: accent }]}>
                       {p.serial || p.code_bios || (devIsRfid ? 'RFID-XXXXXX' : 'BIOS-XXXXXX')}
-                      {p.pairing_code ? ` • Appairage ${p.pairing_code}` : ''}
+                      {p.pairing_code ? ' • Appairage ••••••' : ''}
                       {p.bios_statut ? ` • ${devIsRfid ? 'Statut' : 'BIOS'} ${p.bios_statut}` : ''}
                     </Text>
                     {(p.entreprise_nom || p.site_nom || p.departement_nom) && (
@@ -533,19 +595,35 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                       </TouchableOpacity>
                     )}
                   </View>
-                  {!!selected.pairing_code && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-                      <Text style={[s.diagText, { flex: 1, marginBottom: 0, color: colors.violet, fontWeight: '600' }]}>
-                        Appairage : {selected.pairing_code}
-                      </Text>
-                      <TouchableOpacity
-                        style={[s.copyChip, { borderColor: colors.violetBorder }]}
-                        onPress={() => copyCode(selected.pairing_code, "Code d'appairage")}
-                      >
-                        <Text style={[s.copyChipText, { color: colors.violet }]}>Copier</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
+                  {!!selected.pairing_code && (() => {
+                    const isRevealed = Boolean(revealedPairingIds[String(selected.id)]);
+                    return (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
+                        <Text style={[s.diagText, { flex: 1, marginBottom: 0, color: colors.violet, fontWeight: '600' }]}>
+                          Appairage : {isRevealed ? selected.pairing_code : '••••••'}
+                        </Text>
+                        <TouchableOpacity
+                          style={[s.copyChip, { borderColor: colors.violetBorder }]}
+                          onPress={() =>
+                            setRevealedPairingIds((prev) => ({
+                              ...prev,
+                              [String(selected.id)]: !prev[String(selected.id)],
+                            }))
+                          }
+                        >
+                          <Text style={[s.copyChipText, { color: colors.violet }]}>
+                            {isRevealed ? 'Masquer' : 'Afficher'}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[s.copyChip, { borderColor: colors.violetBorder }]}
+                          onPress={() => copyCode(selected.pairing_code, "Code d'appairage")}
+                        >
+                          <Text style={[s.copyChipText, { color: colors.violet }]}>Copier</Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })()}
                   <Text style={s.diagText}>
                     Broker EMQX : {mqttHealth.data?.mqtt ? 'Connecté' : 'Dégradé / Hors ligne'}
                   </Text>
@@ -569,6 +647,8 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                   )}
                 </View>
 
+                {canWritePointeuses && (
+                  <>
                 <Text style={s.label}>{selectedIsRfid ? 'Renommer le lecteur RFID' : 'Renommer la pointeuse'}</Text>
                 <View style={s.renameRow}>
                   <TextInput
@@ -613,7 +693,7 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                       payload: {
                         en_maintenance: nextMaint,
                         mode: nextMaint ? 'maintenance' : 'normal',
-                        statut: nextMaint ? 'maintenance' : 'actif',
+                        ...(nextMaint ? {} : { statut: 'actif' }),
                       },
                     });
                   }}
@@ -682,12 +762,15 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                       updateMutation.mutate({
                         id: selected.id,
                         payload: {
+                          ...(moveEntrepriseId ? { entreprise_id: moveEntrepriseId } : {}),
                           site_id: moveSiteId,
                           departement_id: moveDeptId || null,
                         },
                       })
                     }
                   />
+                )}
+                  </>
                 )}
 
                 {isSuperAdmin && (
@@ -851,8 +934,8 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                       <View style={[s.confirmBox, { borderColor: colors.dangerBorder, backgroundColor: colors.dangerSoft }]}>
                         <Text style={{ fontSize: 12, fontWeight: '700', color: colors.dangerText, marginBottom: 8 }}>
                           {selectedIsRfid
-                            ? 'Supprimer / révoquer définitivement ce lecteur RFID ?'
-                            : 'Supprimer / révoquer définitivement cette pointeuse ?'}
+                            ? 'Archiver ce lecteur RFID ?'
+                            : 'Archiver cette pointeuse ?'}
                         </Text>
                         <View style={{ flexDirection: 'row', gap: 8 }}>
                           <TouchableOpacity
@@ -860,7 +943,7 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                             disabled={deletePointeuseMutation.isPending}
                             onPress={() => deletePointeuseMutation.mutate(selected.id)}
                           >
-                            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Supprimer</Text>
+                            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Archiver</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={[s.confirmBtn, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}
@@ -884,7 +967,7 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
                           style={[s.confirmBtn, { borderWidth: 1, borderColor: colors.dangerBorder, backgroundColor: colors.dangerSoft }]}
                           onPress={() => setConfirmAction('delete')}
                         >
-                          <Text style={{ color: colors.dangerText, fontWeight: '700', fontSize: 12 }}>Révoquer / Supprimer</Text>
+                          <Text style={{ color: colors.dangerText, fontWeight: '700', fontSize: 12 }}>Archiver</Text>
                         </TouchableOpacity>
                       </View>
                     )}
@@ -901,6 +984,15 @@ export default function PointeusesScreen({ navigation, moduleFilter = '', onNavi
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {canSignPv && (
+        <InstallationPvModal
+          visible={pvOpen}
+          onClose={() => setPvOpen(false)}
+          initialEntrepriseId={effectiveEntId || ''}
+          initialSerial={selected?.serial || selected?.code_bios || ''}
+        />
+      )}
     </View>
   );
 }
@@ -1007,4 +1099,3 @@ const makeSForTheme = () => StyleSheet.create({
   closeBtn: { padding: 14, alignItems: 'center', marginTop: 8 },
   closeBtnText: { color: colors.danger, fontSize: 15, fontWeight: '700' },
 });
-let s = makeSForTheme();
