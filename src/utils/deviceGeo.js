@@ -101,7 +101,7 @@ export function haversineDistanceMeters(lat1, lon1, lat2, lon2) {
 
 const PUBLIC_QR_URL_KEY = 'talentsphere_public_qr_url';
 export const DEFAULT_PUBLIC_QR_URL =
-  process.env.EXPO_PUBLIC_WEB_URL || 'https://tangaflow.com';
+  process.env.EXPO_PUBLIC_WEB_URL || 'https://talentsphere-desktop.onrender.com';
 
 let cachedPublicQrUrl = DEFAULT_PUBLIC_QR_URL.replace(/\/+$/, '');
 

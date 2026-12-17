@@ -932,7 +932,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
       {activeTab === 'sites_qr' && (
         <>
           <Text style={[s.muted, { marginBottom: 10 }]}>
-            QR quotidien signé du site : scannable avec Google Lens, la caméra du téléphone ou l&apos;application employé (sans consommer de minutes MQTT).
+            QR permanent du site : scannable avec Google Lens, la caméra du téléphone ou l&apos;application employé (sans consommer de minutes MQTT). Imprimable et affichable au mur.
           </Text>
           <Card>
             <Text style={s.label}>Lien Web universel encodé dans les QR Codes</Text>
@@ -940,7 +940,7 @@ export default function QrCodeModuleScreen({ activeTab = 'sites_qr', onNavigateA
               style={[s.input, { marginBottom: 4 }]}
               value={publicQrUrl}
               onChangeText={handlePublicQrUrlChange}
-              placeholder="https://tangaflow.com"
+              placeholder="https://talentsphere-desktop.onrender.com"
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               keyboardType="url"
@@ -1377,7 +1377,7 @@ function EmployeeMobileEnrollSection({
           style={[s.input, { marginBottom: 0 }]}
           value={publicBaseUrl}
           onChangeText={onPublicBaseUrlChange}
-          placeholder="https://tangaflow.com"
+          placeholder="https://talentsphere-desktop.onrender.com"
           placeholderTextColor={colors.textMuted}
           autoCapitalize="none"
           keyboardType="url"
