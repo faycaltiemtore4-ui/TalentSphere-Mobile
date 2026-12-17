@@ -91,16 +91,6 @@ export const employesApi = {
     const { data } = await client.get(`/api/employes/${id}/qr-token`);
     return data;
   },
-  pendingQrEnrollments: async (entrepriseId) => {
-    const { data } = await client.get('/api/qr-enrolements/pending', {
-      params: { entreprise_id: entrepriseId },
-    });
-    return Array.isArray(data?.requests) ? data.requests : [];
-  },
-  approveQrEnrollment: async (id) => {
-    const { data } = await client.post(`/api/qr-enrolements/${encodeURIComponent(id)}/approve`);
-    return data;
-  },
   findByDevice: async (deviceId, config = {}) => {
     if (!deviceId) return null;
     try {

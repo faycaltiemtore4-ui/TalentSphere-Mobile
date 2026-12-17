@@ -1292,38 +1292,6 @@ function EmployeeMobileEnrollSection({
   const [empSearch, setEmpSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('tous');
   const [selectedEmp, setSelectedEmp] = useState(null);
-  const qc = useQueryClient();
-
-  // Demandes d'enrôlement envoyées par les employés (scan du QR personnel
-  // avec n'importe quelle app de scan → page web → demande). L'admin valide ici.
-  const pendingQuery = useQuery({
-    queryKey: ['qr-enr-pending', targetEntId],
-    queryFn: () => employesApi.pendingQrEnrollments(targetEntId),
-    enabled: Boolean(targetEntId),
-    refetchInterval: 20000,
-  });
-
-  const approveEnrollmentMutation = useMutation({
-    mutationFn: (id) => employesApi.approveQrEnrollment(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['qr-enr-pending'] });
-      qc.invalidateQueries({ queryKey: ['mobile-enroll-emps'] });
-      notify({
-        nature: 'enrolement',
-        tone: 'success',
-        title: 'Enrôlement validé',
-        message: "Le téléphone de l'employé est désormais lié à son compte.",
-      });
-    },
-    onError: (err) => {
-      notify({
-        nature: 'enrolement',
-        tone: 'error',
-        title: 'Échec de la validation',
-        message: err?.message || 'Réessayez dans un instant.',
-      });
-    },
-  });
 
   useEffect(() => {
     setSelectedEmp(null);
@@ -1402,41 +1370,6 @@ function EmployeeMobileEnrollSection({
       <Text style={[s.muted, { marginBottom: 10 }]}>
         Sélectionnez un employé pour afficher son QR Code personnel universel (scannable avec Google Lens, la caméra du téléphone ou l&apos;application employé). Le QR est permanent : il n&apos;expire jamais.
       </Text>
-
-      {pendingQuery.data?.length > 0 && (
-        <Card style={{ marginBottom: 12, borderColor: colors.tealBorder }}>
-          <Text style={[s.title, { marginBottom: 2 }]}>
-            Demandes d&apos;enrôlement en attente ({pendingQuery.data.length})
-          </Text>
-          <Text style={[s.muted, { marginBottom: 8 }]}>
-            Un employé a scanné son QR Code personnel. Validez la demande pour lier son téléphone, puis passez à l&apos;employé suivant.
-          </Text>
-          {pendingQuery.data.map((r) => (
-            <View
-              key={r.id}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                paddingVertical: 6,
-                borderTopWidth: 1,
-                borderTopColor: '#E2E8F0',
-              }}
-            >
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ fontWeight: '700', color: colors.text }}>{r.nom}</Text>
-                <Text style={s.muted}>Demande reçue : {formatClockTime(r.created_at)}</Text>
-              </View>
-              <Button
-                title="Valider"
-                loading={approveEnrollmentMutation.isPending}
-                onPress={() => approveEnrollmentMutation.mutate(r.id)}
-              />
-            </View>
-          ))}
-        </Card>
-      )}
 
       <Card>
         <Text style={s.label}>Lien Web universel encodé dans le QR</Text>
