@@ -234,39 +234,6 @@ export default function PointagesScreen({ defaultMethode = '', onNavigateAdmin }
     },
   });
 
-  if (
-    pointages.isLoading ||
-    (!employeeSelf && Boolean(defaultMethode) && (entreprises.isLoading || entreprises.isModulesLoading))
-  ) {
-    return <Loading />;
-  }
-  if (pointages.error) {
-    return <ErrorState message={pointages.error.message} onRetry={pointages.refetch} />;
-  }
-
-  if (!employeeSelf && defaultMethode && entList.length === 0) {
-    const modTitle = METHODE_LABELS[defaultMethode] || defaultMethode.toUpperCase();
-    return (
-      <View style={s.container}>
-        <Card>
-          <Text style={s.cardTitle}>Pointages {modTitle}</Text>
-          <Text style={s.muted}>
-            {isGlobal
-              ? `Aucune entreprise n'a encore activé le module ${modTitle}. Activez-le dans Administration > Équipements & Licences.`
-              : `Le module ${modTitle} n'est pas activé sur votre entreprise.`}
-          </Text>
-          {isGlobal && onNavigateAdmin && (
-            <Button
-              title="Ouvrir Équipements & Licences"
-              onPress={onNavigateAdmin}
-              style={{ marginTop: 12 }}
-            />
-          )}
-        </Card>
-      </View>
-    );
-  }
-
   const empRecordMap = Object.fromEntries(
     (employes.data || []).map((e) => [String(e.id), e])
   );
@@ -371,6 +338,40 @@ export default function PointagesScreen({ defaultMethode = '', onNavigateAdmin }
     return sortPairedSessions(sessions, sortKey, sortDir);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtered, sortKey, sortDir]);
+
+  // Les retours anticipés sont placés APRÈS tous les hooks (règle des hooks React)
+  if (
+    pointages.isLoading ||
+    (!employeeSelf && Boolean(defaultMethode) && (entreprises.isLoading || entreprises.isModulesLoading))
+  ) {
+    return <Loading />;
+  }
+  if (pointages.error) {
+    return <ErrorState message={pointages.error.message} onRetry={pointages.refetch} />;
+  }
+
+  if (!employeeSelf && defaultMethode && entList.length === 0) {
+    const modTitle = METHODE_LABELS[defaultMethode] || defaultMethode.toUpperCase();
+    return (
+      <View style={s.container}>
+        <Card>
+          <Text style={s.cardTitle}>Pointages {modTitle}</Text>
+          <Text style={s.muted}>
+            {isGlobal
+              ? `Aucune entreprise n'a encore activé le module ${modTitle}. Activez-le dans Administration > Équipements & Licences.`
+              : `Le module ${modTitle} n'est pas activé sur votre entreprise.`}
+          </Text>
+          {isGlobal && onNavigateAdmin && (
+            <Button
+              title="Ouvrir Équipements & Licences"
+              onPress={onNavigateAdmin}
+              style={{ marginTop: 12 }}
+            />
+          )}
+        </Card>
+      </View>
+    );
+  }
 
   const activeTotalCount = viewMode === 'paired' ? sortedPaired.length : filtered.length;
   const totalPages = Math.max(1, Math.ceil(activeTotalCount / pageSize));
