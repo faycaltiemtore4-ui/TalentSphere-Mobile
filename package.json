@@ -42,6 +42,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "build:android:apk": "eas build -p android --profile preview",
     "build:android:aab": "eas build -p android --profile production",
     "build:ios:preview": "eas build -p ios --profile preview",
@@ -54,6 +56,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   }
 }
