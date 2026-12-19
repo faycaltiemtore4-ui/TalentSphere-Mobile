@@ -2994,7 +2994,9 @@ export default function EmployesScreen({ sectionMode = 'all', onNavigateAdmin })
                         onPress={() => setSelectedSerial(p.serial)}
                       >
                         <Text style={[s.tabText, selectedSerial === p.serial && s.tabTextActive]}>
-                          {p.nom || p.serial} — {online ? '🟢 En ligne' : '🔴 Hors ligne'}
+                          {[p.nom || p.serial, p.site_nom && !(p.nom || '').includes(p.site_nom) ? p.site_nom : null]
+                            .filter(Boolean)
+                            .join(' • ')} — {online ? '🟢 En ligne' : '🔴 Hors ligne'}
                         </Text>
                       </TouchableOpacity>
                     );
