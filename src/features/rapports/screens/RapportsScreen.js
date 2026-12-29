@@ -74,6 +74,13 @@ const STATUT_LABELS = {
   justifie: 'Justifié',
 };
 
+// Gravité du retard (règles de l'entreprise — presences_jour.gravite_retard)
+const GRAVITE_LABELS = {
+  leger: 'léger',
+  moyen: 'moyen',
+  grave: 'grave',
+};
+
 const DAILY_FILTERS = [
   { key: 'all', label: 'Tous' },
   { key: 'present', label: 'Présents' },
@@ -170,6 +177,7 @@ function mapPresenceRow(r, i, entMap) {
     temps_travaille_min: Number(r.temps_travaille_min || 0),
     heures_travaillees: r.heures_travaillees || formatMinutes(r.temps_travaille_min),
     retard_minutes: retardMin,
+    gravite_retard: r.gravite_retard || null,
     est_justifie: Boolean(r.est_justifie),
     motif_justification: r.motif_justification || '',
     justification_statut: r.justification_statut || (r.est_justifie ? 'acceptee' : 'aucune'),
@@ -287,6 +295,7 @@ function computePresencesFromLogs(pointages, employes, dateStr, entMap, justific
       temps_travaille_min: tempsMin,
       heures_travaillees: heures,
       retard_minutes: r.retard_minutes,
+      gravite_retard: r.gravite_retard || null,
       est_justifie: estJustifie,
       motif_justification: motifJust,
       statut,
@@ -965,6 +974,7 @@ export default function RapportsScreen() {
     'Sortie',
     'Heures',
     'Retard',
+    'Gravité',
     'Statut',
     'Bonus Férié',
     'Retenue',
@@ -977,6 +987,7 @@ export default function RapportsScreen() {
     r.derniere_sortie,
     r.heures_travaillees,
     r.retard_minutes > 0 ? `${r.retard_minutes} min` : '0',
+    r.gravite_retard ? (GRAVITE_LABELS[r.gravite_retard] || r.gravite_retard) : '—',
     r.motif_justification ? `${r.statut} (${r.motif_justification})` : r.statut,
     r.fin?.bonusFerie ? `+${formatCurrency(r.fin.bonusFerie, r.fin.devise)}` : '0',
     r.fin?.retenue ? `−${formatCurrency(r.fin.retenue, r.fin.devise)}` : '0',
@@ -989,6 +1000,7 @@ export default function RapportsScreen() {
     '',
     '',
     `${dailyRetardMinTotal} min`,
+    '',
     `${dailyPresents} prés. / ${dailyAbsents} abs.`,
     dailyBonusStr,
     dailyRetenuesStr,
@@ -1070,6 +1082,7 @@ export default function RapportsScreen() {
       'Sortie',
       'Heures',
       'Retard (min)',
+      'Gravité',
       'Statut',
       'Motif',
       'Bonus Férié',
@@ -1089,6 +1102,7 @@ export default function RapportsScreen() {
           d.derniere_sortie,
           d.heures_travaillees,
           d.retard_minutes || 0,
+          d.gravite_retard ? (GRAVITE_LABELS[d.gravite_retard] || d.gravite_retard) : '—',
           d.statut,
           d.motif_justification || '',
           d.bonusFerie > 0 ? `+${formatCurrency(d.bonusFerie, d.devise)}` : '0',
@@ -1590,7 +1604,9 @@ export default function RapportsScreen() {
                     </Text>
                     <Text style={s.muted}>
                       Entrée : {r.premiere_entree} • Sortie : {r.derniere_sortie} • Heures : {r.heures_travaillees}
-                      {r.retard_minutes > 0 ? ` • Retard : ${r.retard_minutes} min` : ''}
+                      {r.retard_minutes > 0
+                        ? ` • Retard : ${r.retard_minutes} min${r.gravite_retard ? ` (${GRAVITE_LABELS[r.gravite_retard] || r.gravite_retard})` : ''}`
+                        : ''}
                     </Text>
                     {fin.sortieManquante && (
                       <Text style={{ fontSize: 11, color: colors.warningText, fontWeight: '700', marginTop: 3 }}>
@@ -1787,7 +1803,9 @@ export default function RapportsScreen() {
                       <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{d.date}</Text>
                       <Text style={s.muted}>
                         {d.premiere_entree} → {d.derniere_sortie} ({d.heures_travaillees})
-                        {d.retard_minutes > 0 ? ` • Ret. ${d.retard_minutes}m` : ''}
+                        {d.retard_minutes > 0
+                          ? ` • Ret. ${d.retard_minutes}m${d.gravite_retard ? ` ${GRAVITE_LABELS[d.gravite_retard] || d.gravite_retard}` : ''}`
+                          : ''}
                       </Text>
                       {d.sortieManquante && (
                         <Text style={{ fontSize: 11, color: colors.warningText, fontWeight: '600' }}>

@@ -42,6 +42,7 @@ import { useScope, useResolvedEntId, sortByLatest, pickLatestId } from '../../..
 import ModuleScopeBar from '../../../components/ModuleScopeBar';
 import SearchableEnterpriseSelect from '../../../components/ui/SearchableEnterpriseSelect';
 import CalendarPickerModal from '../../../components/ui/CalendarPickerModal';
+import SitesAutorisesModal from '../components/SitesAutorisesModal';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
 import Button from '../../../components/ui/Button';
@@ -184,6 +185,7 @@ export default function EmployesScreen({ sectionMode = 'all', onNavigateAdmin })
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState(null);
+  const [sitesModalEmp, setSitesModalEmp] = useState(null);
   const [editingHoraire, setEditingHoraire] = useState(null);
   const [enrolEmp, setEnrolEmp] = useState(null);
   const [selectedSerial, setSelectedSerial] = useState(null);
@@ -1945,6 +1947,9 @@ export default function EmployesScreen({ sectionMode = 'all', onNavigateAdmin })
                                   <Text style={s.editBtnText}>Modifier</Text>
                                 </TouchableOpacity>
                               )}
+                              <TouchableOpacity style={s.editBtn} onPress={() => setSitesModalEmp(emp)}>
+                                <Text style={s.editBtnText}>Sites</Text>
+                              </TouchableOpacity>
                             </>
                           )}
                         </View>
@@ -3986,6 +3991,11 @@ export default function EmployesScreen({ sectionMode = 'all', onNavigateAdmin })
           </View>
         </View>
       </Modal>
+
+      <SitesAutorisesModal
+        employe={sitesModalEmp}
+        onClose={() => setSitesModalEmp(null)}
+      />
     </View>
   );
 }

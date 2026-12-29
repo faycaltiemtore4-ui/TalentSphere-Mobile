@@ -28,6 +28,7 @@ import { pointagesApi } from "../features/pointages/api";
 import { pointeusesApi } from "../features/pointeuses/api";
 import { employesApi } from "../features/employes/api";
 import { entreprisesApi } from "../features/entreprises/api";
+import { rapportsPlanifiesApi } from "../features/rapports/apiPlanifies";
 import {
   clearLocalTasksForEmployees,
   getEnterpriseRhSettings,
@@ -47,6 +48,16 @@ function getPointeuseSerial(p) {
 function getPointeuseKey(p) {
   return String(p?.id ?? getPointeuseSerial(p));
 }
+
+const JOURS_SEMAINE_LABELS = {
+  1: "Lundi",
+  2: "Mardi",
+  3: "Mercredi",
+  4: "Jeudi",
+  5: "Vendredi",
+  6: "Samedi",
+  7: "Dimanche",
+};
 
 export default function EntrepriseDetailScreen({ route, navigation }) {
   const styles = useThemeStyles(makeStylesForTheme);
@@ -76,6 +87,16 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
   const [rhJourDebutPaie, setRhJourDebutPaie] = useState("1");
   const [rhSeuilHeuresSup, setRhSeuilHeuresSup] = useState("40");
   const [rhTauxHeuresSup, setRhTauxHeuresSup] = useState("1.25");
+  const [retardTolerance, setRetardTolerance] = useState("15");
+  const [retardSeuilLeger, setRetardSeuilLeger] = useState("30");
+  const [retardSeuilMoyen, setRetardSeuilMoyen] = useState("120");
+  const [retardActif, setRetardActif] = useState(true);
+  const [plansRapport, setPlansRapport] = useState([]);
+  const [planType, setPlanType] = useState("hebdomadaire");
+  const [planJourSemaine, setPlanJourSemaine] = useState("1");
+  const [planJourMois, setPlanJourMois] = useState("1");
+  const [planHeure, setPlanHeure] = useState("08:00");
+  const [planDestinataires, setPlanDestinataires] = useState("");
   const [nomSite, setNomSite] = useState("");
   const [adresseSite, setAdresseSite] = useState("");
   const [nomEntreprise, setNomEntreprise] = useState("");
@@ -87,13 +108,17 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
   const chargerDonnees = useCallback(async () => {
     setLoading(true);
     try {
-      const [ent, sitesData, modulesData, pointeusesData, paieCfg] = await Promise.all([
-        getEntreprise(entrepriseId, token),
-        getSites(entrepriseId, token),
-        getModulesEntreprise(entrepriseId, token),
-        pointeusesApi.list({ entreprise_id: entrepriseId }).catch(() => []),
-        entreprisesApi.getPaieSettings(entrepriseId).catch(() => null),
-      ]);
+      const [ent, sitesData, modulesData, pointeusesData, paieCfg, retardCfg, plansData] =
+        await Promise.all([
+          getEntreprise(entrepriseId, token),
+          getSites(entrepriseId, token),
+          getModulesEntreprise(entrepriseId, token),
+          pointeusesApi.list({ entreprise_id: entrepriseId }).catch(() => []),
+          entreprisesApi.getPaieSettings(entrepriseId).catch(() => null),
+          entreprisesApi.getRetardSettings(entrepriseId).catch(() => null),
+          rapportsPlanifiesApi.list(entrepriseId).catch(() => []),
+        ]);
+      setPlansRapport(Array.isArray(plansData) ? plansData : []);
       const allPts = Array.isArray(pointeusesData) ? pointeusesData : [];
       const filteredPts = allPts.filter(
         (p) => p.entreprise_id == null || String(p.entreprise_id) === String(entrepriseId),
@@ -124,6 +149,12 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
       setRhJourDebutPaie(String(rhCfg.jour_debut_paie));
       setRhSeuilHeuresSup(String(rhCfg.seuil_heures_sup));
       setRhTauxHeuresSup(String(rhCfg.taux_heures_sup));
+      if (retardCfg) {
+        setRetardActif(retardCfg.actif !== 0);
+        setRetardTolerance(String(retardCfg.tolerance_min ?? 15));
+        setRetardSeuilLeger(String(retardCfg.seuil_leger_min ?? 30));
+        setRetardSeuilMoyen(String(retardCfg.seuil_moyen_min ?? 120));
+      }
     } catch {
       Alert.alert("Erreur", "Impossible de charger les données");
     } finally {
@@ -389,6 +420,126 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
       title: "Paramètres RH & Paie enregistrés",
       message: `${entreprise?.nom || ""} • ${payload.devise} • Cycle le ${payload.jour_debut_paie}`,
     });
+  };
+
+  const handleSaveRetardConfig = async () => {
+    const tolerance = Math.min(480, Math.max(0, Math.round(Number(retardTolerance || 15))));
+    const seuilLeger = Math.min(1440, Math.max(1, Math.round(Number(retardSeuilLeger || 30))));
+    const seuilMoyen = Math.min(
+      1440,
+      Math.max(seuilLeger, Math.round(Number(retardSeuilMoyen || 120))),
+    );
+    setSaving(true);
+    try {
+      await entreprisesApi.updateRetardSettings(entrepriseId, {
+        tolerance_min: tolerance,
+        seuil_leger_min: seuilLeger,
+        seuil_moyen_min: seuilMoyen,
+        actif: retardActif ? 1 : 0,
+      });
+      await chargerDonnees();
+      notify({
+        nature: "entreprise",
+        tone: "success",
+        title: "Règles de retard enregistrées",
+        message: `${entreprise?.nom || ""} • Tolérance ${tolerance} min • ${
+          retardActif ? "Actives" : "Désactivées"
+        }`,
+      });
+    } catch (err) {
+      notify({
+        nature: "entreprise",
+        tone: "error",
+        title: "Échec règles de retard",
+        message: err?.response?.data?.error || err?.message || "Erreur réseau",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreatePlan = async () => {
+    const destinataires = planDestinataires
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (destinataires.length === 0) {
+      Alert.alert("Erreur", "Au moins un email destinataire est requis.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await rapportsPlanifiesApi.create(entrepriseId, {
+        type: planType,
+        heure: planHeure || "08:00",
+        ...(planType === "mensuel"
+          ? { jour_du_mois: Number(planJourMois) }
+          : { jour_semaine: Number(planJourSemaine) }),
+        destinataires,
+      });
+      setPlanDestinataires("");
+      await chargerDonnees();
+      notify({
+        nature: "entreprise",
+        tone: "success",
+        title: "Rapport planifié",
+        message: `${entreprise?.nom || ""} • ${
+          planType === "mensuel" ? "Mensuel" : "Hebdomadaire"
+        } à ${planHeure}`,
+      });
+    } catch (err) {
+      notify({
+        nature: "entreprise",
+        tone: "error",
+        title: "Échec rapport planifié",
+        message: err?.response?.data?.error || err?.message || "Erreur réseau",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTogglePlan = async (plan) => {
+    try {
+      await rapportsPlanifiesApi.update(plan.id, {
+        actif: Number(plan.actif) === 1 ? 0 : 1,
+      });
+      await chargerDonnees();
+    } catch (err) {
+      notify({
+        nature: "entreprise",
+        tone: "error",
+        title: "Modification impossible",
+        message: err?.response?.data?.error || err?.message || "Erreur réseau",
+      });
+    }
+  };
+
+  const handleRemovePlan = (plan) => {
+    Alert.alert(
+      "Désactiver le rapport",
+      `Désactiver « ${plan.type === "mensuel" ? "Mensuel" : "Hebdomadaire"} ${plan.heure} » ?`,
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Désactiver",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await rapportsPlanifiesApi.remove(plan.id);
+              await chargerDonnees();
+            } catch (err) {
+              notify({
+                nature: "entreprise",
+                tone: "error",
+                title: "Suppression impossible",
+                message: err?.response?.data?.error || err?.message || "Erreur réseau",
+              });
+            }
+          },
+        },
+      ],
+    );
   };
 
   const selectedResetPointeuse =
@@ -661,6 +812,203 @@ export default function EntrepriseDetailScreen({ route, navigation }) {
             <ActivityIndicator color="#fff" />
           ) : (
             <Text style={styles.saveButtonText}>Enregistrer les paramètres RH</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      <Text style={[styles.sectionTitle, { marginTop: 22 }]}>Règles de retard</Text>
+      <View style={styles.bioCard}>
+        <Text style={styles.bioLabel}>Tolérance par défaut (minutes)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex : 15"
+          placeholderTextColor={colors.textMuted}
+          value={retardTolerance}
+          onChangeText={setRetardTolerance}
+        />
+        <Text style={styles.bioLabel}>Retard « léger » jusqu&apos;à (minutes)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex : 30"
+          placeholderTextColor={colors.textMuted}
+          value={retardSeuilLeger}
+          onChangeText={setRetardSeuilLeger}
+        />
+        <Text style={styles.bioLabel}>
+          Retard « moyen » jusqu&apos;à (minutes) — au-delà : grave
+        </Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex : 120"
+          placeholderTextColor={colors.textMuted}
+          value={retardSeuilMoyen}
+          onChangeText={setRetardSeuilMoyen}
+        />
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLabel}>Appliquer les règles de retard</Text>
+          <Switch value={retardActif} onValueChange={setRetardActif} />
+        </View>
+        <TouchableOpacity
+          style={styles.saveButton}
+          onPress={handleSaveRetardConfig}
+          disabled={saving}
+        >
+          {saving ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.saveButtonText}>Enregistrer les règles de retard</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      <Text style={[styles.sectionTitle, { marginTop: 22 }]}>Rapports planifiés</Text>
+      <View style={styles.bioCard}>
+        <Text style={styles.descriptionMuted}>
+          Un email récapitulatif (présences, retards, temps travaillé) est envoyé
+          automatiquement aux destinataires, à l&apos;heure locale de
+          l&apos;entreprise. Nécessite la configuration email du serveur.
+        </Text>
+        {plansRapport.length === 0 ? (
+          <Text style={styles.descriptionMuted}>Aucun rapport planifié pour le moment.</Text>
+        ) : (
+          plansRapport.map((p) => (
+            <View key={p.id} style={styles.planRow}>
+              <View style={{ flex: 1, minWidth: 140 }}>
+                <Text style={styles.planTitle}>
+                  {p.type === "mensuel"
+                    ? `Mensuel — jour ${p.jour_du_mois}`
+                    : `Hebdomadaire — ${JOURS_SEMAINE_LABELS[Number(p.jour_semaine)] || "?"}`}{" "}
+                  à {p.heure}
+                </Text>
+                <Text style={styles.descriptionMuted}>
+                  {(Array.isArray(p.destinataires) ? p.destinataires : []).join(", ")}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.planStatut,
+                  { color: Number(p.actif) === 1 ? colors.success : colors.textMuted },
+                ]}
+              >
+                {Number(p.actif) === 1 ? "Actif" : "Désactivé"}
+              </Text>
+              <TouchableOpacity
+                style={styles.planBtn}
+                onPress={() => handleTogglePlan(p)}
+                disabled={saving}
+              >
+                <Text style={styles.planBtnText}>
+                  {Number(p.actif) === 1 ? "Désactiver" : "Activer"}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.planBtn, styles.planBtnDanger]}
+                onPress={() => handleRemovePlan(p)}
+                disabled={saving}
+              >
+                <Text style={[styles.planBtnText, { color: colors.danger }]}>Suppr.</Text>
+              </TouchableOpacity>
+            </View>
+          ))
+        )}
+
+        <Text style={styles.bioLabel}>Fréquence</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+          {[
+            ["hebdomadaire", "Hebdomadaire"],
+            ["mensuel", "Mensuel"],
+          ].map(([val, lbl]) => (
+            <TouchableOpacity
+              key={val}
+              style={[styles.chip, planType === val && styles.chipActive]}
+              onPress={() => setPlanType(val)}
+            >
+              <Text style={[styles.chipText, planType === val && styles.chipTextActive]}>
+                {lbl}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        {planType === "mensuel" ? (
+          <>
+            <Text style={styles.bioLabel}>Jour du mois</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginBottom: 10 }}
+            >
+              {Array.from({ length: 28 }, (_, i) => String(i + 1)).map((j) => (
+                <TouchableOpacity
+                  key={j}
+                  style={[styles.chip, planJourMois === j && styles.chipActive]}
+                  onPress={() => setPlanJourMois(j)}
+                >
+                  <Text
+                    style={[styles.chipText, planJourMois === j && styles.chipTextActive]}
+                  >
+                    {j}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        ) : (
+          <>
+            <Text style={styles.bioLabel}>Jour</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginBottom: 10 }}
+            >
+              {Object.entries(JOURS_SEMAINE_LABELS).map(([k, v]) => (
+                <TouchableOpacity
+                  key={k}
+                  style={[styles.chip, planJourSemaine === k && styles.chipActive]}
+                  onPress={() => setPlanJourSemaine(k)}
+                >
+                  <Text
+                    style={[styles.chipText, planJourSemaine === k && styles.chipTextActive]}
+                  >
+                    {v}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        )}
+
+        <Text style={styles.bioLabel}>Heure (locale)</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="08:00"
+          placeholderTextColor={colors.textMuted}
+          value={planHeure}
+          onChangeText={setPlanHeure}
+          autoCapitalize="none"
+        />
+        <Text style={styles.bioLabel}>Destinataires (emails séparés par des virgules)</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="rh@exemple.bf, direction@exemple.bf"
+          placeholderTextColor={colors.textMuted}
+          value={planDestinataires}
+          onChangeText={setPlanDestinataires}
+          autoCapitalize="none"
+          keyboardType="email-address"
+        />
+        <TouchableOpacity
+          style={styles.saveButton}
+          onPress={handleCreatePlan}
+          disabled={saving}
+        >
+          {saving ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.saveButtonText}>Planifier l&apos;envoi</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -1220,6 +1568,29 @@ const makeStylesForTheme = () => StyleSheet.create({
     marginTop: 10,
   },
   saveButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  descriptionMuted: { fontSize: 12, color: colors.textMuted, marginBottom: 10 },
+  planRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 8,
+  },
+  planTitle: { fontSize: 13, fontWeight: "700", color: colors.text },
+  planStatut: { fontSize: 12, fontWeight: "700" },
+  planBtn: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  planBtnDanger: { borderColor: colors.danger },
+  planBtnText: { fontSize: 12, fontWeight: "600", color: colors.text },
   cancelButton: { padding: 15, alignItems: "center" },
   cancelButtonText: { color: colors.danger, fontSize: 16, fontWeight: "bold" },
   bioCard: {
